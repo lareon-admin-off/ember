@@ -76,6 +76,11 @@ async function macUpdate(version) {
   }
 }
 
+// Manual "Check for updates" (more menu and Settings). Answers { state, version, latest } for the window to show.
+const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+let manualCheck = async () => ({ state: app.isPackaged ? 'error' : 'dev', version: app.getVersion(), error: loadError || '' });
+ipcMain.handle('upd:check', () => manualCheck());
+
 function init() {
   if (process.platform === 'darwin') app.whenReady().then(() => setTimeout(cleanOld, 8000));
   app.whenReady().then(() => log('start: version ' + app.getVersion() + ', packaged ' + app.isPackaged + ', updater ' + (autoUpdater ? 'loaded' : 'NOT loaded: ' + loadError)));
@@ -94,11 +99,24 @@ function init() {
     box({ type: 'info', buttons: ['Get the update', 'Later'], defaultId: 0, cancelId: 1, title: 'Ember update', message: 'Ember ' + info.version + ' is available', detail: 'Ember will download it, check it, and open the installer. Drag Ember to Applications and choose Replace.' })
       .then(r => { if (r === 0) macUpdate(info.version); }).catch(() => {});
   });
+  let ready = null;
   autoUpdater.on('update-downloaded', info => {
-    log('update downloaded: ' + info.version);
+    log('update downloaded: ' + info.version); ready = info.version;
     box({ type: 'info', buttons: ['Restart now', 'Later'], defaultId: 0, cancelId: 1, title: 'Ember update', message: 'Ember ' + info.version + ' is ready', detail: 'Restart Ember to finish updating. If you choose Later, the update installs the next time you close Ember.' })
       .then(r => { if (r === 0) autoUpdater.quitAndInstall(true, true); }).catch(() => {});
   });
+  manualCheck = async () => {
+    const version = app.getVersion();
+    if (ready) { autoUpdater.emit('update-downloaded', { version: ready }); return { state: 'ready', version, latest: ready }; }
+    try {
+      log('manual check'); asked = false;
+      const r = await autoUpdater.checkForUpdates();
+      const latest = r && r.updateInfo && r.updateInfo.version;
+      if (!latest) return { state: 'error', version, error: 'No answer from GitHub' };
+      if (!newer(latest, version)) return { state: 'latest', version, latest };
+      return { state: mac ? 'available' : 'downloading', version, latest };
+    } catch (e) { log('manual check failed: ' + String(e && e.message || e).split('\n')[0]); return { state: 'error', version, error: 'Could not reach GitHub' }; }
+  };
   const check = () => { if (setupDone()) autoUpdater.checkForUpdates().catch(e => log('check failed: ' + String(e && e.message || e).split('\n')[0])); else log('skipped check: setup not done'); };
   app.whenReady().then(() => { setTimeout(check, 20000); setTimeout(check, 180000); setInterval(check, 6 * 3600 * 1000); });
 }

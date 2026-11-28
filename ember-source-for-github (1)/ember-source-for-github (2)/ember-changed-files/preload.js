@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('ember', {
   emDevice: () => ipcRenderer.invoke('em:device'),
   emCall: (m, p, b) => ipcRenderer.invoke('em:call', m, p, b),
   emAster: o => ipcRenderer.invoke('em:aster', o),
+  updCheck: () => ipcRenderer.invoke('upd:check'),
   syncPull: () => ipcRenderer.invoke('sync:pull'),
   syncPush: (d, b) => ipcRenderer.invoke('sync:push', d, b),
   pwStatus: () => ipcRenderer.invoke('pw:status'), pwList: () => ipcRenderer.invoke('pw:list'), pwFind: o => ipcRenderer.invoke('pw:find', o),
