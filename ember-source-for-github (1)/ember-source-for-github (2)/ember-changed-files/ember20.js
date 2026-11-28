@@ -249,7 +249,7 @@
   const FEATURES = [
     [ic('<path d="M2 16l5-7 3 4 2-3 6 6"/><circle cx="14" cy="5" r="2"/>'), 'A home with a view', 'The new Ember scene follows the time of day, with sparks drifting up. Your top sites sit right under the search.', 'New tab'],
     [ic('<rect x="2.5" y="3.5" width="15" height="13" rx="3"/><path d="M2.5 7.5h15"/>'), 'Rebuilt to match Lareon', 'Calmer colours, Geist type, glass, and pages in a rounded frame. Pick your own accent colour.', 'Customize'],
-    [ic('<circle cx="8.5" cy="8.5" r="5"/><path d="M12.5 12.5 17 17"/>'), 'Answers above results', 'Ask a question and Aster sums up the results at the top, with numbered sources you can open.', 'Search'],
+    [ic('<circle cx="8.5" cy="8.5" r="5"/><path d="M12.5 12.5 17 17"/>'), 'Answers above results', 'Every search gets an Aster answer at the top, with sources. Ask a follow-up and it opens into a full conversation.', 'Search'],
     [ic('<path d="M4 4h12v9H8l-4 3z"/>'), 'Ask about any page', 'Summarize what you’re reading, get the key points, or have a selection explained.', K + '+J'],
     [ic('<path d="M7 7.5a3 3 0 1 1 4 2.8c-.7.3-1 .8-1 1.5V13M10 16h.01"/>'), 'Start with ? to ask', 'Type ? before anything in the address bar and Aster answers it, with sources.', '? in the bar'],
     [ic('<path d="M10 2.5 3.5 5v5c0 4 2.8 6.6 6.5 7.5 3.7-.9 6.5-3.5 6.5-7.5V5z"/><path d="m7.2 10 2 2 3.6-4"/>'), 'Still private', 'Aster reads a page only when you ask. Private tabs never get overviews or count toward top sites.', 'Always']

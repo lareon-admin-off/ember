@@ -43,10 +43,7 @@
   const errText = e => e === 'signed-out' ? 'Sign in with Lareon to use Aster.' : String(e || 'Aster could not answer just now');
   const skel = () => '<div class="ax-skel"><i></i><i></i><i></i></div>';
 
-  // ── 1. Aster overview on the search results page
-  const QWORDS = /^(who|what|when|where|why|how|which|is|are|can|does|do|did|should|will|was|were|explain|define|compare|difference|best|vs)\b/i;
-  const looksLikeQuestion = q => /\?\s*$/.test(q) || QWORDS.test(q) || q.trim().split(/\s+/).length >= 4;
-
+  // ── 1. Aster on the search results page: an answer that opens in on every search, and grows into a conversation
   function resultsText(t) {
     const list = ((t.res && t.res.results) || []).slice(0, 8);
     return list.map((r, i) => '[' + (i + 1) + '] ' + String(r.title || '').replace(/<[^>]+>/g, '') + '\n' + r.url + '\n' + String(r.desc || '').replace(/<[^>]+>/g, '')).join('\n\n');
@@ -54,60 +51,86 @@
   function overviewPrompt(q) {
     return 'Answer this web search for the user, like a search engine overview: "' + q + '"\n' +
       'Use the numbered search results in the page text. Start with a direct answer in 1–2 sentences, then up to 4 short bullet points if useful. ' +
-      'Cite results with their numbers like [1]. Keep it under 120 words. If the results don’t answer it, say so in one sentence. No preamble.';
+      'Cite results with their numbers like [1]. Keep it under 120 words. If it is just a site or brand name, say in one or two sentences what it is and where to go. No preamble.';
   }
-  const pageFor = (t) => ({ title: 'Search results for ' + t.q, url: 'https://ember.lareon.org/search?q=' + encodeURIComponent(t.q), text: resultsText(t) });
-
   const askPrompt = q => 'The user asked Aster from the Ember address bar: "' + q + '"\n' +
     'Answer it well and directly, like a knowledgeable friend. Use the numbered search results in the page text when they help and cite them like [1]. ' +
     'Use short paragraphs and bullets where they help. Up to 220 words. No preamble.';
+  const pageFor = (t) => ({ title: 'Search results for ' + t.q, url: 'https://ember.lareon.org/search?q=' + encodeURIComponent(t.q), text: resultsText(t) });
+  const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return ''; } };
+
+  // words fade up one after another, so an answer feels like it's being written (capped at ~1.2 s)
+  function reveal(el) {
+    if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), nodes = [];
+    while (walker.nextNode()) if (walker.currentNode.nodeValue.trim()) nodes.push(walker.currentNode);
+    let i = 0; const total = nodes.reduce((n, x) => n + x.nodeValue.split(/\s+/).length, 0), step = Math.min(18, 1200 / Math.max(1, total));
+    for (const n of nodes) {
+      if (n.parentNode.closest('.ax-cite')) { n.parentNode.closest('.ax-cite').style.setProperty('--d', (i * step) + 'ms'); n.parentNode.closest('.ax-cite').classList.add('ax-w'); continue; }
+      const frag = document.createDocumentFragment();
+      n.nodeValue.split(/(\s+)/).forEach(part => {
+        if (!part) return; if (/^\s+$/.test(part)) { frag.append(part); return; }
+        const s = document.createElement('span'); s.className = 'ax-w'; s.style.setProperty('--d', (i++ * step) + 'ms'); s.textContent = part; frag.append(s);
+      });
+      n.parentNode.replaceChild(frag, n);
+    }
+  }
+  // smoothly change an element's height while its content is swapped
+  function morph(el, swap) {
+    const from = el.getBoundingClientRect().height; swap();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const to = el.getBoundingClientRect().height; if (Math.abs(to - from) < 2) return;
+    el.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+
   function runOverview(t) {
-    const q = t.q; const deep = t.axAsk === q; const ax = t.ax = { q, state: 'loading', qa: [], deep };
+    const q = t.q; const deep = t.axAsk === q; const ax = t.ax = { q, state: 'loading', qa: [], deep, fresh: true };
     ask(deep ? askPrompt(q) : overviewPrompt(q), pageFor(t)).then(r => {
       if (t.ax !== ax) return;
-      if (r.reply) { ax.state = 'done'; ax.reply = r.reply; }
+      if (r.reply) { ax.state = 'done'; ax.reply = r.reply; ax.reveal = true; }
       else { ax.state = r.error === 'signed-out' ? 'signin' : 'error'; ax.err = r.error; }
       paintOverview(t);
     });
     paintOverview(t);
   }
 
+  const headHTML = (ax, n) => '<div class="ax-head"><span class="ax-logo"><img src="' + LOGO + '" alt=""></span><span>Aster</span><span class="ax-tag">' + (ax.state === 'loading' ? 'Reading ' + n + ' results' : ax.deep ? 'Answer' : 'Overview') + '</span><span class="ax-sp"></span>' +
+    (ax.state === 'done' ? '<button class="ax-ib" data-a="copy">Copy</button><button class="ax-ib" data-a="redo" title="Ask again">Redo</button>' : '') + '</div>';
+
   function paintOverview(t) {
     if (!t || t.id !== active || t.mode !== 'search') return;
     const page = q$('#results .search-page'); if (!page) return;
-    let card = page.querySelector('.ax-card');
+    let card = page.querySelector('.ax-card'), born = false;
     if (!card) {
-      card = document.createElement('section'); card.className = 'ax-card'; card.setAttribute('aria-label', 'Aster overview');
       const list = page.querySelector('.search-list'); if (!list) return;
-      list.parentNode.insertBefore(card, list);
+      card = document.createElement('section'); card.className = 'ax-card'; card.setAttribute('aria-label', 'Aster');
+      list.parentNode.insertBefore(card, list); born = true;
     }
-    const ax = t.ax || {};
-    const head = '<div class="ax-head"><img src="' + LOGO + '" alt=""><span>Aster</span><span class="ax-tag">' + (ax.deep ? 'Answer' : 'Overview') + '</span><span class="ax-sp"></span>' +
-      (ax.state === 'done' ? '<button class="ax-ib" data-a="simpler">Simpler</button><button class="ax-ib" data-a="deeper">More detail</button><button class="ax-ib" data-a="copy">Copy</button><button class="ax-ib" data-a="redo" title="Ask again">Redo</button>' : '') + '</div>';
-    if (!ax.state || ax.q !== t.q) {
-      card.innerHTML = '<div class="ax-ask"><img src="' + LOGO + '" alt=""><span>Get a quick answer from Aster, based on these results.</span><button class="ax-btn" data-a="go">Ask Aster</button></div>';
-    } else if (ax.state === 'loading') {
-      card.innerHTML = head + skel();
-    } else if (ax.state === 'signin') {
-      card.innerHTML = '<div class="ax-ask"><img src="' + LOGO + '" alt=""><span>Sign in with Lareon to get Aster overviews on your searches.</span><button class="ax-btn" data-a="signin">Sign in</button></div>';
-    } else if (ax.state === 'error') {
-      card.innerHTML = head + '<div class="ax-err">' + esc(errText(ax.err)) + ' <button class="ax-ib" data-a="redo">Try again</button></div>';
-    } else {
-      const long = !ax.deep && ax.reply.length > 520 && !ax.expanded && !ax.qa.length;
-      card.innerHTML = head + '<div class="ax-body">' + md(ax.reply) + '</div>' +
-        (long ? '<button class="ax-more" data-a="more">Show more</button>' : '') +
-        ax.qa.map(x => '<div class="ax-qa"><div class="ax-q">' + esc(x.q) + '</div>' + (x.a == null ? skel() : '<div class="ax-body" style="padding:0">' + (x.err ? '<p>' + esc(errText(x.err)) + '</p>' : md(x.a)) + '</div>') + '</div>').join('') +
-        '<form class="ax-foot"><input placeholder="Ask a follow-up" maxlength="500"><button class="ax-btn ghost" type="submit">Ask</button></form>' +
-        '<div class="ax-note">Aster can be wrong · check important info · auto overviews ' + (pref('auto', 'on') === 'on' ? 'on · <button class="ax-ib" data-a="autooff" style="height:auto;padding:0;font:inherit;text-decoration:underline">turn off</button>' : 'off · <button class="ax-ib" data-a="autoon" style="height:auto;padding:0;font:inherit;text-decoration:underline">turn on</button>') + '</div>';
-      card.classList.toggle('clamped', long);
-      const f = card.querySelector('.ax-foot');
-      f.onsubmit = e => {
-        e.preventDefault(); const v = f.querySelector('input').value.trim(); if (!v) return;
-        const item = { q: v, a: null }; ax.qa.push(item); paintOverview(t);
-        const ctx = ('Follow-up question: ' + v + '\nAnswer briefly using the search results; cite like [1].\n\nThe original search was "' + t.q + '" and you answered:\n' + ax.reply).slice(0, 1500);
-        ask(ctx, pageFor(t)).then(r => { item.a = r.reply || ''; item.err = r.reply ? null : r.error; paintOverview(t); });
-      };
-    }
+    const ax = t.ax || {}, n = Math.min(8, ((t.res && t.res.results) || []).length);
+    card.classList.toggle('thinking', ax.state === 'loading');
+    const paint = () => {
+      if (!ax.state || ax.q !== t.q) {
+        card.innerHTML = '<div class="ax-ask"><span class="ax-logo"><img src="' + LOGO + '" alt=""></span><span>Get a quick answer from Aster, based on these results.</span><button class="ax-btn" data-a="go">Ask Aster</button></div>';
+      } else if (ax.state === 'loading') {
+        card.innerHTML = headHTML(ax, n) + skel();
+      } else if (ax.state === 'signin') {
+        card.innerHTML = '<div class="ax-ask"><span class="ax-logo"><img src="' + LOGO + '" alt=""></span><span>Sign in with Lareon and Aster will answer your searches right here.</span><button class="ax-btn" data-a="signin">Sign in</button></div>';
+      } else if (ax.state === 'error') {
+        card.innerHTML = headHTML(ax, n) + '<div class="ax-err">' + esc(errText(ax.err)) + ' <button class="ax-ib" data-a="redo">Try again</button></div>';
+      } else {
+        const long = ax.reply.length > 480 && !ax.expanded;
+        card.innerHTML = headHTML(ax, n) + '<div class="ax-body">' + md(ax.reply) + '</div>' +
+          (long ? '<button class="ax-more" data-a="more"><span>Show more</span><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m3 4.5 3 3 3-3"/></svg></button>' : '') +
+          '<form class="ax-foot"><input placeholder="Ask a follow-up" maxlength="500"><button class="ax-chip" type="button" data-a="simpler">Simpler</button><button class="ax-chip" type="button" data-a="deeper">More detail</button><button class="ax-go" type="submit" aria-label="Ask"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg></button></form>' +
+          (ax.qa.length ? '<button class="ax-resume" data-a="chat">Continue the conversation · ' + ax.qa.length + (ax.qa.length === 1 ? ' reply' : ' replies') + '</button>' : '') +
+          '<div class="ax-note">Aster can be wrong, so check important info · answers on every search: ' + (pref('auto', 'on') === 'on' ? 'on · <button class="ax-link" data-a="autooff">turn off</button>' : 'off · <button class="ax-link" data-a="autoon">turn on</button>') + '</div>';
+        card.classList.toggle('clamped', long);
+        if (ax.reveal) { ax.reveal = false; reveal(card.querySelector('.ax-body')); }
+        const f = card.querySelector('.ax-foot');
+        f.onsubmit = e => { e.preventDefault(); const inp = f.querySelector('input'), v = inp.value.trim(); if (!v) return; inp.value = ''; followUp(t, v); };
+      }
+    };
+    if (born && ax.fresh) { ax.fresh = false; paint(); card.classList.add('ax-born'); } else morph(card, paint);
     card.onclick = e => {
       const c = e.target.closest('.ax-cite');
       if (c) { const r = ((t.res && t.res.results) || [])[+c.dataset.n - 1]; if (r) openUrl(r.url); return; }
@@ -115,16 +138,86 @@
       const a = b.dataset.a;
       if (a === 'go' || a === 'redo') runOverview(t);
       else if (a === 'signin') { const s = q$('#signin'); if (s) s.click(); }
-      else if (a === 'simpler' || a === 'deeper') {
-        const v = a === 'simpler' ? 'Explain that more simply' : 'Go into more detail';
-        const item = { q: v, a: null }; ax.qa.push(item); paintOverview(t);
-        const m = (a === 'simpler' ? 'Rewrite your answer in plain, simple words a 12-year-old would follow. Keep the [n] citations.' : 'Give a fuller answer with more detail and context, up to 250 words, using the search results. Keep the [n] citations.') + '\n\nThe search was "' + t.q + '" and you answered:\n' + ax.reply;
-        ask(m.slice(0, 1500), pageFor(t)).then(r => { item.a = r.reply || ''; item.err = r.reply ? null : r.error; paintOverview(t); });
-      }
-      else if (a === 'more') { ax.expanded = true; paintOverview(t); }
+      else if (a === 'simpler') followUp(t, 'Explain that more simply');
+      else if (a === 'deeper') followUp(t, 'Go into more detail');
+      else if (a === 'chat') openChat(t, card);
+      else if (a === 'more') { ax.expanded = true; card.classList.remove('clamped'); morph(card, () => { const m = card.querySelector('.ax-more'); if (m) m.remove(); }); }
       else if (a === 'copy') { try { navigator.clipboard.writeText(ax.reply); b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1200); } catch (_) {} }
       else if (a === 'autooff' || a === 'autoon') { setPref('auto', a === 'autoon' ? 'on' : 'off'); paintOverview(t); }
     };
+  }
+
+  // ── the conversation: the answer card grows to fill the page; "Results" shrinks it back
+  function followUp(t, v) {
+    const ax = t.ax; if (!ax || ax.state !== 'done') return;
+    const item = { q: v, a: null }; ax.qa.push(item);
+    if (!ax.chat) openChat(t, q$('#results .ax-card')); else paintChat(t);
+    const hist = ax.qa.slice(0, -1).filter(x => x.a).slice(-3).map(x => 'User: ' + x.q + '\nAster: ' + x.a).join('\n');
+    const special = v === 'Explain that more simply' ? 'Rewrite your last answer in plain, simple words a 12-year-old would follow. Keep the [n] citations.'
+      : v === 'Go into more detail' ? 'Give a fuller answer with more detail and context, up to 250 words, using the search results. Keep the [n] citations.' : null;
+    let m = (special || ('Follow-up question: ' + v + '\nAnswer it directly using the search results when they help; cite like [1]. Keep it conversational and under 180 words.')) +
+      '\n\nThe search was "' + t.q + '". Your first answer:\n' + ax.reply;
+    if (hist) m += '\n\nConversation since:\n' + hist;
+    ask(m.slice(0, 1500), pageFor(t)).then(r => { item.a = r.reply || ''; item.err = r.reply ? null : r.error; item.reveal = !!r.reply; if (t.ax === ax) paintChat(t); });
+  }
+  let chatEl = null;
+  function openChat(t, card) {
+    const ax = t.ax; ax.chat = true;
+    const views = q$('#views'); if (!views) return;
+    if (chatEl) chatEl.remove();
+    chatEl = document.createElement('div'); chatEl.className = 'ax-chat'; chatEl.dataset.tab = t.id;
+    chatEl.innerHTML = '<div class="axc-top"><button class="axc-back" data-c="back"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 5 8l5 5"/></svg>Results</button>' +
+      '<div class="axc-title"><img src="' + LOGO + '" alt=""><span></span></div><button class="ax-ib" data-c="new" title="Start over">New</button></div>' +
+      '<div class="axc-log"><div class="axc-col"></div></div>' +
+      '<form class="axc-in"><div class="axc-box"><textarea rows="1" placeholder="Ask Aster a follow-up" maxlength="500"></textarea><button class="ax-go" type="submit" aria-label="Send"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/></svg></button></div><div class="axc-note">Aster uses these search results and can be wrong</div></form>';
+    chatEl.querySelector('.axc-title span').textContent = t.q;
+    views.append(chatEl);
+    const ta = chatEl.querySelector('textarea'), form = chatEl.querySelector('form');
+    form.onsubmit = e => { e.preventDefault(); const v = ta.value.trim(); if (!v) return; ta.value = ''; ta.style.height = ''; followUp(t, v); };
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+    ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; });
+    chatEl.addEventListener('click', e => {
+      const c = e.target.closest('.ax-cite'); if (c) { const r = ((t.res && t.res.results) || [])[+c.dataset.n - 1]; if (r) openUrl(r.url); return; }
+      const s = e.target.closest('[data-u]'); if (s) { openUrl(s.dataset.u); return; }
+      const b = e.target.closest('[data-c]'); if (!b) return;
+      if (b.dataset.c === 'back') closeChat(t);
+      else if (b.dataset.c === 'new') { ax.qa = []; paintChat(t); ta.focus(); }
+    });
+    paintChat(t);
+    // grow out of the card
+    const vr = views.getBoundingClientRect(), cr = card && card.isConnected ? card.getBoundingClientRect() : null;
+    if (cr && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const clip = 'inset(' + (cr.top - vr.top) + 'px ' + (vr.right - cr.right) + 'px ' + (vr.bottom - cr.bottom) + 'px ' + (cr.left - vr.left) + 'px round 14px)';
+      chatEl.animate([{ clipPath: clip, opacity: .6 }, { clipPath: 'inset(0 0 0 0 round 0)', opacity: 1 }], { duration: 520, easing: 'cubic-bezier(.2,.85,.2,1)' });
+      chatEl.querySelector('.axc-col').animate([{ transform: 'translateY(' + Math.max(0, cr.top - vr.top - 70) + 'px)' }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,.85,.2,1)' });
+    }
+    setTimeout(() => ta.focus(), 80);
+  }
+  function closeChat(t) {
+    const el = chatEl; if (!el) return; t.ax.chat = false; chatEl = null;
+    paintOverview(t);
+    const card = q$('#results .ax-card'), vr = q$('#views').getBoundingClientRect();
+    if (card) card.scrollIntoView({ block: 'nearest' });
+    const cr = card && card.getBoundingClientRect();
+    if (!cr || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.remove(); return; }
+    const clip = 'inset(' + Math.max(0, cr.top - vr.top) + 'px ' + (vr.right - cr.right) + 'px ' + Math.max(0, vr.bottom - cr.bottom) + 'px ' + (cr.left - vr.left) + 'px round 14px)';
+    el.animate([{ clipPath: 'inset(0 0 0 0 round 0)', opacity: 1 }, { clipPath: clip, opacity: 0 }], { duration: 420, easing: 'cubic-bezier(.4,0,.2,1)' }).onfinish = () => el.remove();
+  }
+  function paintChat(t) {
+    if (!chatEl || String(chatEl.dataset.tab) !== String(t.id)) return;
+    const ax = t.ax, col = chatEl.querySelector('.axc-col'), log = chatEl.querySelector('.axc-log');
+    const src = ((t.res && t.res.results) || []).slice(0, 4).map((r, i) => '<button class="axc-src" data-u="' + esc(r.url) + '"><b>' + (i + 1) + '</b><span>' + esc(String(r.title || '').replace(/<[^>]+>/g, '')) + '</span><i>' + esc(host(r.url)) + '</i></button>').join('');
+    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    col.innerHTML = '<div class="axc-me">' + esc(t.q) + '</div><div class="axc-ai">' + md(ax.reply) + '</div>' + (src ? '<div class="axc-srcs">' + src + '</div>' : '') +
+      ax.qa.map((x, i) => '<div class="axc-me" data-i="' + i + '">' + esc(x.q) + '</div>' + (x.a == null ? '<div class="axc-ai thinking"><span class="axc-dots"><i></i><i></i><i></i></span></div>' : '<div class="axc-ai" data-r="' + i + '">' + (x.err ? '<p class="axc-err">' + esc(errText(x.err)) + '</p>' : md(x.a)) + '</div>')).join('');
+    ax.qa.forEach((x, i) => { if (x.reveal) { x.reveal = false; reveal(col.querySelector('[data-r="' + i + '"]')); } });
+    const last = col.lastElementChild; if (last && (nearBottom || last.classList.contains('thinking'))) log.scrollTo({ top: log.scrollHeight, behavior: 'smooth' });
+  }
+  // keep the conversation with its tab
+  function syncChat() {
+    const t = curTab();
+    if (chatEl && (!t || String(chatEl.dataset.tab) !== String(t.id) || t.mode !== 'search')) { chatEl.remove(); chatEl = null; }
+    if (!chatEl && t && t.mode === 'search' && t.ax && t.ax.chat && t.ax.q === t.q) { openChat(t, null); }
   }
 
   if (typeof draw === 'function') {
@@ -134,10 +227,12 @@
       try {
         if (!t || t.id !== active || t.mode !== 'search') return;
         const r = t.res || {};
-        if (r.loading || r.failed || !r.results || !r.results.length) return;
+        if (r.loading || r.failed || !r.results || !r.results.length) { if (chatEl) syncChat(); return; }
         if ((t.page || 1) !== 1) return;
-        if (t.ax && t.ax.q === t.q) return paintOverview(t);
-        if (t.axAsk === t.q || (!t.priv && pref('auto', 'on') === 'on' && looksLikeQuestion(t.q))) runOverview(t);
+        if (t.ax && t.ax.q === t.q) { paintOverview(t); return syncChat(); }
+        if (t.ax) t.ax.chat = false;
+        syncChat();
+        if (t.axAsk === t.q || (!t.priv && pref('auto', 'on') === 'on')) runOverview(t);
         else paintOverview(t);
       } catch (_) {}
     };
@@ -259,7 +354,7 @@
   if (mailBtn) mailBtn.addEventListener('click', () => { if (q$('#mail') && q$('#mail').classList.contains('open')) togglePanel(false); });
   document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === 'j' || e.key === 'J')) { e.preventDefault(); togglePanel(); } });
   // keep the panel in step with the tab you're looking at
-  if (typeof select === 'function') { const os = select; window.select = select = function () { const r = os.apply(this, arguments); if (panel.classList.contains('open')) paintPanel(); return r; }; }
+  if (typeof select === 'function') { const os = select; window.select = select = function () { const r = os.apply(this, arguments); if (panel.classList.contains('open')) paintPanel(); try { syncChat(); } catch (_) {} return r; }; }
 
   // ── 3. small UI touches
   const ico = d => '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
