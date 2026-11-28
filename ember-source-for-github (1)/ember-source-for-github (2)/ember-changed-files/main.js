@@ -51,7 +51,7 @@ app.on('web-contents-created', (_, wc) => {
     });
     wc.on('before-input-event', (e, input) => {
       if (input.type !== 'keyDown' || !(input.control || input.meta)) return;
-      if (/^(t|T|N|w|r|l|b|B|f|d|p|A|\[|\]|Tab|=|\+|-|0|[1-9])$/.test(input.key)) { e.preventDefault(); win && win.webContents.send('shortcut', { key: input.key, shift: input.shift }); }
+      if (/^(t|T|N|w|r|l|b|B|f|d|p|A|j|J|\[|\]|Tab|=|\+|-|0|[1-9])$/.test(input.key)) { e.preventDefault(); win && win.webContents.send('shortcut', { key: input.key, shift: input.shift }); }
     });
     wc.on('will-navigate', (e, url) => {
       if (/^(https?|about|file):/i.test(url)) return;

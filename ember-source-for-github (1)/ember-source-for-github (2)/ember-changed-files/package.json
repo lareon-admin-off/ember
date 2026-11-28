@@ -37,6 +37,8 @@
       "welcome-preload.js",
       "safety.js",
       "index.html",
+      "ember2.css",
+      "aster.js",
       "welcome.js",
       "welcome.html",
       "assets/**"

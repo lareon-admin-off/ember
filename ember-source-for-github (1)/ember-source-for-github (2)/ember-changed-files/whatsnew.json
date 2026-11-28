@@ -1,4 +1,11 @@
 {
+  "1.2.0": [
+    "A new look that matches the Lareon app: calmer colours, Geist type, and pages that sit in a rounded frame.",
+    "Aster overviews: question-style searches get a short answer from Aster above the results, with numbered links to its sources. Ask follow-ups right there.",
+    "For other searches, tap Ask Aster on the results page. Turn auto overviews off any time from the overview itself.",
+    "Ask Aster about any page (Ctrl+J, or the Aster button): summarize it, get the key points, explain it simply, or explain text you selected.",
+    "Aster only reads a page when you ask, and private tabs never get automatic overviews."
+  ],
   "1.1.0": [
     "The address bar now suggests searches as you type, and shows your past searches. Signed in, your searches follow you to your other devices. Turn suggestions off in Settings.",
     "Your Lareon account now does a lot more. Right-click a tab to send it to another device, save it to a reading list, email it to yourself, or jot a note about the site.",
