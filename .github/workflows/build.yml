@@ -52,7 +52,7 @@ jobs:
           else
             mv "$dir" app
           fi
-          if [ -d app/ember-changed-files ]; then cp app/ember-changed-files/* app/; echo "Applied files from ember-changed-files"; fi
+          if [ -d app/ember-changed-files ]; then cp -R app/ember-changed-files/. app/; echo "Applied files from ember-changed-files"; fi
           ls app
       - uses: actions/setup-node@v4
         with:
@@ -74,7 +74,24 @@ jobs:
         working-directory: app
         run: |
           sudo mdutil -a -i off || true
-          for i in 1 2 3; do npx electron-builder --mac --publish never && break; sleep 20; done
+          # Build one architecture at a time: both DMGs share the volume name "Install Ember", and building
+          # them together makes hdiutil fail to detach. Retry each, and stop if a DMG is still missing.
+          ver=$(node -p "require('./package.json').version")
+          for arch in arm64 x64; do
+            for i in 1 2 3 4; do
+              hdiutil detach "/Volumes/Install Ember" -force >/dev/null 2>&1 || true
+              npx electron-builder --mac dmg --$arch --publish never && [ -f "dist/Ember-$ver-mac-$arch.dmg" ] && break
+              echo "Retrying $arch ($i)"; rm -f "dist/Ember-$ver-mac-$arch.dmg"; sleep 15
+            done
+            [ -f "dist/Ember-$ver-mac-$arch.dmg" ] || { echo "::error::Ember-$ver-mac-$arch.dmg was not built"; exit 1; }
+          done
+          # One latest-mac.yml listing both DMGs (Ember's Mac updater reads the checksum for its own DMG from here)
+          node -e '
+            const fs=require("fs"),c=require("crypto"),v=process.argv[1];
+            const f=["arm64","x64"].map(a=>{const n="Ember-"+v+"-mac-"+a+".dmg",b=fs.readFileSync("dist/"+n);return {n,sha:c.createHash("sha512").update(b).digest("base64"),size:b.length};});
+            fs.writeFileSync("dist/latest-mac.yml","version: "+v+"\nfiles:\n"+f.map(x=>"  - url: "+x.n+"\n    sha512: "+x.sha+"\n    size: "+x.size+"\n").join("")+"path: "+f[0].n+"\nsha512: "+f[0].sha+"\nreleaseDate: \x27"+new Date().toISOString()+"\x27\n");
+          ' "$ver"
+          cat dist/latest-mac.yml
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
