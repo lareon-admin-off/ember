@@ -296,3 +296,11 @@ body.dock-hidden #stage,#side[hidden]+#main #stage{margin-left:8px}
 .h3-seg{display:flex;gap:2px;padding:3px;border-radius:9px;background:var(--bg);border:1px solid var(--border);margin-bottom:14px}
 .h3-seg button{flex:1;height:26px;border-radius:7px;color:var(--muted);font:500 11.5px var(--sans)}
 .h3-seg button[aria-pressed=true]{background:var(--surface2);color:var(--text)}
+.es-lw{position:absolute;inset:0;overflow:hidden}
+.es-lw .wall{position:absolute}
+.h3-sub{grid-column:1/-1;font:500 10px var(--sans);color:var(--muted);margin:2px 0 -1px}
+.h3-bgs button.lw{padding:0}
+.h3-bgs button.lw i{position:absolute;inset:0;overflow:hidden}
+.h3-bgs button.lw span{position:absolute;left:6px;bottom:4px}
+.es[data-bg^="l:"][data-phase=day] .es-veil,.es[data-bg^="l:"][data-phase=dawn] .es-veil{background:linear-gradient(180deg,rgba(13,10,20,.3),rgba(13,10,20,.42))}
+.h3-nm{text-shadow:0 1px 3px rgba(0,0,0,.6),0 1px 12px rgba(0,0,0,.5)}

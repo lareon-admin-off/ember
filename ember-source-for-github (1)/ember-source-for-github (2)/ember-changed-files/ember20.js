@@ -48,8 +48,17 @@
   const BGS = [['ember', 'Ember ridge'], ['aurora', 'Aurora'], ['sea', 'Sea'], ['glow', 'Glow'], ['plain', 'Plain'], ['photo', 'Your photo']];
   const SKIES = { aurora: ['#06070f', '#0d1426', '#1b1638'], sea: ['#140f26', '#4b2148', '#e0704a'] };
   function wave(seed, y, amp) { let d = 'M-20 400 L-20 ' + y; for (let i = 0; i <= 8; i++) { const x = i * 200; d += ' Q' + (x + 100) + ' ' + (y + (i % 2 ? amp : -amp) * (0.7 + 0.3 * Math.sin(seed + i))) + ' ' + (x + 200) + ' ' + y; } return d + ' L1620 400 Z'; }
+  const LW = () => (window.wallpapers && window.wallpapers.list) || [];
+  // a Lareon app wallpaper, drawn by lareon-scene.js (the same file the Lareon app uses) and scaled to cover
+  function mountLareon(box, name, ph) {
+    if (!window.wallpapers) return;
+    const d = window.wallpapers.preview(name, ph); box.innerHTML = ''; box.append(d);
+    const fit = () => { const w = box.clientWidth, h = box.clientHeight; if (!w) return; const k = Math.max(w / 1280, h / 800); d.style.transform = 'translate(' + ((w - 1280 * k) / 2) + 'px,' + ((h - 800 * k) / 2) + 'px) scale(' + k + ')'; };
+    requestAnimationFrame(fit); if (window.ResizeObserver) { if (box._ro) box._ro.disconnect(); box._ro = new ResizeObserver(fit); box._ro.observe(box); }
+  }
   function bgHTML(bg, ph) {
     if (bg === 'plain') return '';
+    if (/^l:/.test(bg)) return '<div class="es-lw"></div><div class="es-veil"></div>';
     if (bg === 'photo') { const img = store('photo', ''); return img ? '<div class="es-photo" style="background-image:url(\'' + img.replace(/['"\\)]/g, '') + '\')"></div><div class="es-veil strong"></div>' : sceneHTML(ph); }
     if (bg === 'glow') return '<div class="es-blob b1"></div><div class="es-blob b2"></div><div class="es-blob b3"></div><canvas class="es-sparks"></canvas><div class="es-veil"></div>';
     if (bg === 'aurora') {
@@ -102,7 +111,9 @@
   function paintScene(force) {
     const bg = store('bg', 'ember'), ph = phasePicked(), key = bg + ph;
     if (key === curPhase && !force) return; curPhase = key;
-    es.innerHTML = bgHTML(bg, ph); es.dataset.phase = ph; es.dataset.bg = bg; startSparks();
+    es.innerHTML = bgHTML(bg, ph); es.dataset.phase = ph; es.dataset.bg = bg;
+    const lw = es.querySelector('.es-lw'); if (lw) mountLareon(lw, bg.slice(2), ph);
+    startSparks();
   }
 
   // sparks: a few dozen embers drifting up, paused when the home page isn't showing
@@ -193,7 +204,9 @@
   const bgs = home.querySelector('.h3-bgs'), file = home.querySelector('#h3file'), seg = home.querySelector('#h3time');
   function paintBgs() {
     const c = store('bg', 'ember'), ph = store('photo', '');
-    bgs.innerHTML = BGS.map(b => '<button type="button" data-b="' + b[0] + '" class="bg-' + b[0] + '"' + (b[0] === c ? ' aria-pressed="true"' : '') + (b[0] === 'photo' && ph ? ' style="background-image:url(\'' + esc(ph.replace(/['"\\)]/g, '')) + '\')"' : '') + '><span>' + b[1] + '</span></button>').join('');
+    bgs.innerHTML = '<div class="h3-sub">Ember</div>' + BGS.map(b => '<button type="button" data-b="' + b[0] + '" class="bg-' + b[0] + '"' + (b[0] === c ? ' aria-pressed="true"' : '') + (b[0] === 'photo' && ph ? ' style="background-image:url(\'' + esc(ph.replace(/['"\\)]/g, '')) + '\')"' : '') + '><span>' + b[1] + '</span></button>').join('') +
+      (LW().length ? '<div class="h3-sub">Lareon</div>' + LW().map(w => '<button type="button" data-b="l:' + w.key + '" class="lw"' + ('l:' + w.key === c ? ' aria-pressed="true"' : '') + '><i></i><span>' + esc(w.name) + '</span></button>').join('') : '');
+    bgs.querySelectorAll('button.lw').forEach(b => mountLareon(b.querySelector('i'), b.dataset.b.slice(2), phasePicked()));
     seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === store('time', 'auto')));
   }
   bgs.onclick = e => {
