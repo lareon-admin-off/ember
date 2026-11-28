@@ -302,6 +302,7 @@
     const r = more.getBoundingClientRect(), t = cur();
     showMenu(menu('moremenu'), [
       ['Settings', openSettings, 'Ctrl+,'],
+      ['Check for updates', () => checkUpdates()],
       ['Reader view', () => readerView(t)],
       [P.calm ? 'Turn calm mode off' : 'Turn calm mode on', () => setCalm(!P.calm)],
       [focus.until > Date.now() ? 'Focus session…' : 'Start a focus session…', openSettings],
@@ -776,6 +777,22 @@
     const n = (CL.nc || []).filter(x => x.host === h).length;
     if (n && !clNoted[h]) { clNoted[h] = 1; toast('You have ' + (n === 1 ? 'a note' : n + ' notes') + ' about ' + h + '. Press Ctrl+Shift+L, then Notes.'); }
   }, 3000);
+  let updBusy = false;
+  async function checkUpdates(btn) {
+    if (updBusy) return; updBusy = true;
+    if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; } else toast('Checking for updates…');
+    let r; try { r = await window.ember.updCheck(); } catch (_) { r = { state: 'error' }; }
+    updBusy = false; r = r || { state: 'error' };
+    const msg = r.state === 'latest' ? 'Ember is up to date (' + r.version + ')'
+      : r.state === 'available' ? 'Ember ' + r.latest + ' is available'
+      : r.state === 'downloading' ? 'Downloading Ember ' + r.latest + '… Ember will ask to restart when it’s ready'
+      : r.state === 'ready' ? 'Ember ' + r.latest + ' is ready. Restart to finish'
+      : r.state === 'dev' ? 'Updates only work in the installed app'
+      : 'Couldn’t check for updates. Try again later';
+    toast(msg);
+    const st = document.getElementById('updState'); if (st) st.textContent = msg;
+    if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = 'Check for updates'; }
+  }
   function drawSettings() {
     paintSignin();
     if (!ov.classList.contains('show')) return;
@@ -788,6 +805,7 @@
       '<div class="row1"><div>Calm mode<small>Stops videos from starting on their own and hides notification and location requests.</small></div>' + sw('calm', P.calm) + '</div>' +
       '<div class="row1"><div>Bookmarks bar<small>Shows your bookmarks under the address bar.</small></div>' + sw('bar', P.bar) + '</div>' +
       '<div class="row1"><div>Search suggestions<small>Shows ideas while you type in the address bar. What you type is sent to DuckDuckGo to get them. Your own past searches always show.</small></div>' + sw('noSuggest', !P.noSuggest) + '</div>' +
+      '<h3>About Ember</h3><div class="row1"><div>Ember ' + X((/Ember\/(\d[\d.]*)/i.exec(navigator.userAgent) || [])[1] || '') + '<small id="updState">Ember checks for updates by itself every few hours.</small></div><button class="btn1" id="setUpd">Check for updates</button></div>' +
       '<h3>Lareon account</h3>' + acctHtml() + pwHtml() +
       '<h3>Bring your bookmarks</h3><div class="row1"><div>From Chrome, Edge or Brave<small>Ember reads the bookmarks already on this computer.</small></div><button class="btn1" id="setImp">Import</button></div>' +
       '<div class="row1"><div>From a file<small>Any browser can export bookmarks as an .html file.</small></div><button class="btn1" id="setImpF">Choose file…</button></div>' +
@@ -797,6 +815,7 @@
       '<h3>Snoozed tabs</h3>' + (sn.length ? sn.map((x, i) => '<div class="row1"><div>' + X(x.t || x.u) + '<small>Back ' + whenTxt(x.wake) + '</small></div><button class="btn1" data-wake="' + i + '">Open now</button></div>').join('') : '<p>Nothing snoozed. Right-click a tab to snooze it.</p>') +
       '<h3>Safety</h3><p>Safe downloads, site checks and threat protection are always on. Click the lock beside the address to see the check for a site.</p></div>';
     $('#setX').onclick = () => ov.classList.remove('show');
+    { const u = $('#setUpd'); if (u) u.onclick = () => checkUpdates(u); }
     acctWire(); pwWire();
     $('#setDir').onclick = async () => { const d = E.pickFolder && await E.pickFolder(); if (d) { dlDir = d; drawSettings(); toast('Downloads will go to ' + d); } };
     $('#setStart').onchange = e => { P.startup = e.target.value; savePrefs(); };
