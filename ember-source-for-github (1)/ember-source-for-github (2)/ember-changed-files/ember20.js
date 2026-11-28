@@ -277,5 +277,76 @@
     });
   }
   window.EmberRelease = { show: () => showRelease(true) };
+
+  // ── Settings, Lareon style: a full page with a section list, grouped cards, gradient switches
+  const setOv = q$('#setpanel');
+  const SICON = {
+    'Appearance': '<circle cx="8" cy="8" r="5.5"/><path d="M8 2.5a5.5 5.5 0 0 0 0 11z" fill="currentColor"/>',
+    'When Ember starts': '<path d="M3 8h10M9 4l4 4-4 4"/>', 'Browsing': '<circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c2 2 2 9 0 11M8 2.5c-2 2-2 9 0 11"/>',
+    'Aster': '<path d="M8 2.5l1.4 3.6 3.6 1.4-3.6 1.4L8 12.5 6.6 8.9 3 7.5l3.6-1.4z"/>', 'Safety': '<path d="M8 2 3 4v4c0 3 2.2 5 5 6 2.8-1 5-3 5-6V4z"/>',
+    'Downloads': '<path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/>', 'Lareon account': '<circle cx="8" cy="5.5" r="2.5"/><path d="M3 13.5c.8-2.6 2.7-4 5-4s4.2 1.4 5 4"/>',
+    'Passwords': '<rect x="3" y="7" width="10" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>', 'Focus session': '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2"/>',
+    'Snoozed tabs': '<path d="M8 4.5V8l2.5 1.5"/><circle cx="8" cy="8" r="5.5"/>', 'Bring your bookmarks': '<path d="M4.5 2.5h7v11L8 11l-3.5 2.5z"/>', 'About Ember': '<circle cx="8" cy="8" r="5.5"/><path d="M8 7.5v3.5M8 5h.01"/>'
+  };
+  const sicon = n => '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' + (SICON[n] || SICON['About Ember']) + '</svg>';
+  const sw2 = (on, id) => '<button class="sw2" role="switch" id="' + id + '" aria-checked="' + !!on + '"><i></i></button>';
+  const row2 = (t, d, ctl) => '<div class="row1"><div>' + t + (d ? '<small>' + d + '</small>' : '') + '</div>' + ctl + '</div>';
+  function lookGroup() {
+    const bg = store('bg', 'ember'), acc = store('accent', 'ember'), tm = store('time', 'auto');
+    const opts = BGS.map(b => '<option value="' + b[0] + '"' + (b[0] === bg ? ' selected' : '') + '>' + b[1] + '</option>').join('') +
+      (LW().length ? '<optgroup label="Lareon">' + LW().map(w => '<option value="l:' + w.key + '"' + ('l:' + w.key === bg ? ' selected' : '') + '>' + esc(w.name) + '</option>').join('') + '</optgroup>' : '');
+    return row2('Accent colour', 'Buttons, links and highlights', '<div class="s2-sw">' + ACCENTS.map(a => '<button data-acc="' + a[0] + '" title="' + a[2] + '" style="--c:' + a[1] + '"' + (a[0] === acc ? ' aria-pressed="true"' : '') + '></button>').join('') + '</div>') +
+      row2('Home background', 'Ember scenes, Lareon wallpapers, or your own photo', '<div class="s2-pair"><select id="s2bg">' + opts + '</select><button class="btn1" id="s2photo">Photo…</button></div>') +
+      row2('Light', 'Auto follows the time of day', '<div class="seg2" id="s2time">' + [['auto', 'Auto'], ['dawn', 'Dawn'], ['day', 'Day'], ['dusk', 'Dusk'], ['night', 'Night']].map(x => '<button data-t="' + x[0] + '" aria-checked="' + (x[0] === tm) + '">' + x[1] + '</button>').join('') + '</div>') +
+      row2('Show background', '', sw2(store('scene', true), 's2scene')) + row2('Top sites', 'Your most visited sites, kept on this device', sw2(store('tiles', true), 's2tiles')) + row2('Clock', '', sw2(store('clock', true), 's2clock'));
+  }
+  function asterGroup() {
+    let auto = 'on'; try { auto = localStorage.getItem('ax.auto') || 'on'; } catch (_) {}
+    return row2('Answers on every search', 'Aster answers above your results. Each answer uses one of your daily Aster messages.', sw2(auto === 'on', 's2auto')) +
+      row2('Ask about a page', 'Summarize, translate, compare tabs and more', '<kbd class="s2k">' + K + ' J</kbd>') +
+      row2('Quick ask', 'Start anything in the address bar with ? and Aster answers it', '<kbd class="s2k">?</kbd>') +
+      row2('Privacy', 'Aster reads a page only when you ask. Private tabs never get answers.', '');
+  }
+  let s2scroll = 0, s2built = 0;
+  function buildSettings() {
+    const card = setOv.querySelector(':scope > .card1'); if (!card) return;
+    const page = document.createElement('div'); page.className = 's2' + (s2built++ ? ' again' : '');
+    page.innerHTML = '<nav class="s2-nav"><div class="s2-brand"><img src="assets/mark.svg" alt=""><span>ember<b>.</b></span></div><div class="s2-links"></div><div class="s2-ver"></div></nav>' +
+      '<main class="s2-main"><div class="s2-wrap"><div class="s2-hd"><h1>Settings</h1></div><div class="s2-body"></div></div></main>';
+    const body = page.querySelector('.s2-body'), hd = page.querySelector('.s2-hd');
+    const done = card.querySelector('#setX'); if (done) { done.className = 'btn1 pri'; hd.append(done); }
+    const groups = []; let g = null;
+    const mkGroup = (title, html) => { const el = document.createElement('section'); el.className = 'sg2'; el.innerHTML = '<h3>' + esc(title) + '</h3><div class="card2"></div>'; if (html) el.lastChild.innerHTML = html; groups.push([title, el]); return el; };
+    [...card.children].forEach(n => {
+      if (n.tagName === 'H3') { g = mkGroup(n.textContent.trim()); return; }
+      if (!g) return; // the old title row
+      g.lastChild.append(n);
+    });
+    const look = mkGroup('Appearance', lookGroup()), ai = mkGroup('Aster', asterGroup());
+    const order = ['Appearance', 'When Ember starts', 'Browsing', 'Aster', 'Safety', 'Downloads', 'Lareon account', 'Passwords', 'Focus session', 'Snoozed tabs', 'Bring your bookmarks', 'About Ember'];
+    groups.sort((a, b) => (order.indexOf(a[0]) + 1 || 50) - (order.indexOf(b[0]) + 1 || 50));
+    groups.forEach(([, el], i) => { el.id = 's2g' + i; el.style.setProperty('--i', i); body.append(el); });
+    const links = page.querySelector('.s2-links');
+    links.innerHTML = groups.map(([t], i) => '<button data-g="' + i + '">' + sicon(t) + '<span>' + esc(t) + '</span></button>').join('');
+    const ab = groups.find(x => x[0] === 'About Ember'); if (ab) ab[1].lastChild.insertAdjacentHTML('beforeend', row2('What’s new in 2.0', 'See the 2.0 welcome screen again', '<button class="btn1" id="s2new">Show</button>'));
+    const ver = (/Ember\/(\d[\d.]*)/i.exec(navigator.userAgent) || [])[1]; page.querySelector('.s2-ver').textContent = 'Ember ' + (ver || '2.0');
+    card.replaceWith(page);
+    const main = page.querySelector('.s2-main');
+    main.scrollTop = s2scroll;
+    const spy = () => { s2scroll = main.scrollTop; let on = 0; groups.forEach(([, el], i) => { if (el.offsetTop - main.scrollTop < 140) on = i; }); if (main.scrollTop + main.clientHeight >= main.scrollHeight - 4) on = groups.length - 1; links.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', i === on)); };
+    main.addEventListener('scroll', spy, { passive: true }); spy();
+    links.onclick = e => { const b = e.target.closest('button'); if (!b) return; const el = groups[+b.dataset.g][1]; main.scrollTo({ top: el.offsetTop - 90, behavior: 'smooth' }); el.querySelector('.card2').animate([{ boxShadow: '0 0 0 2px var(--accent)' }, { boxShadow: '0 0 0 0 transparent' }], { duration: 1100, delay: 250, easing: 'ease-out' }); };
+    // appearance + aster controls
+    page.querySelector('.s2-sw').onclick = e => { const b = e.target.closest('button'); if (!b) return; save('accent', b.dataset.acc); applyAccent(b.dataset.acc); paintSw(); page.querySelectorAll('.s2-sw button').forEach(x => x.setAttribute('aria-pressed', x === b)); };
+    page.querySelector('#s2bg').onchange = e => { const v = e.target.value; if (v === 'photo' && !store('photo', '')) { file.click(); return; } save('bg', v); paintBgs(); paintScene(true); };
+    page.querySelector('#s2photo').onclick = () => file.click();
+    page.querySelector('#s2time').onclick = e => { const b = e.target.closest('button'); if (!b) return; save('time', b.dataset.t); paintBgs(); paintScene(true); page.querySelectorAll('#s2time button').forEach(x => x.setAttribute('aria-checked', x === b)); };
+    const flip = (id, fn) => { const b = page.querySelector('#' + id); b.onclick = () => { const v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', v); fn(v); }; };
+    [['s2scene', 'scene', '#h3scene'], ['s2tiles', 'tiles', '#h3tiles'], ['s2clock', 'clock', '#h3clock']].forEach(([id, key, cb]) => flip(id, v => { save(key, v); const c = home.querySelector(cb); c.checked = v; home.classList.toggle(key + '-on', v); }));
+    flip('s2auto', v => { try { localStorage.setItem('ax.auto', v ? 'on' : 'off'); } catch (_) {} });
+    const nw = page.querySelector('#s2new'); if (nw) nw.onclick = () => { setOv.classList.remove('show'); showRelease(true); };
+  }
+  if (setOv) new MutationObserver(() => { if (setOv.querySelector(':scope > .card1')) buildSettings(); }).observe(setOv, { childList: true });
+  if (setOv) new MutationObserver(() => { const on = setOv.classList.contains('show'); if (on === setOv.classList.contains('s2-on')) return; if (on) setOv.classList.add('s2-on'); else { setOv.classList.remove('s2-on'); s2scroll = 0; s2built = 0; } }).observe(setOv, { attributes: true, attributeFilter: ['class'] });
   setTimeout(() => showRelease(false), 350);
 })();
