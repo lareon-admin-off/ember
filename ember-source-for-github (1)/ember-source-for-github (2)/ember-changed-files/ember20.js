@@ -45,6 +45,27 @@
     for (let i = 1; i < pts.length; i++) { const [px, py] = pts[i - 1], [cx, cy] = pts[i]; d += ' Q' + px + ' ' + py + ' ' + ((px + cx) / 2) + ' ' + ((py + cy) / 2); }
     return d + ' L1620 ' + pts[pts.length - 1][1] + ' L1620 400 Z';
   }
+  const BGS = [['ember', 'Ember ridge'], ['aurora', 'Aurora'], ['sea', 'Sea'], ['glow', 'Glow'], ['plain', 'Plain'], ['photo', 'Your photo']];
+  const SKIES = { aurora: ['#06070f', '#0d1426', '#1b1638'], sea: ['#140f26', '#4b2148', '#e0704a'] };
+  function wave(seed, y, amp) { let d = 'M-20 400 L-20 ' + y; for (let i = 0; i <= 8; i++) { const x = i * 200; d += ' Q' + (x + 100) + ' ' + (y + (i % 2 ? amp : -amp) * (0.7 + 0.3 * Math.sin(seed + i))) + ' ' + (x + 200) + ' ' + y; } return d + ' L1620 400 Z'; }
+  function bgHTML(bg, ph) {
+    if (bg === 'plain') return '';
+    if (bg === 'photo') { const img = store('photo', ''); return img ? '<div class="es-photo" style="background-image:url(\'' + img.replace(/['"\\)]/g, '') + '\')"></div><div class="es-veil strong"></div>' : sceneHTML(ph); }
+    if (bg === 'glow') return '<div class="es-blob b1"></div><div class="es-blob b2"></div><div class="es-blob b3"></div><canvas class="es-sparks"></canvas><div class="es-veil"></div>';
+    if (bg === 'aurora') {
+      const c = SKIES.aurora;
+      return '<div class="es-sky" style="background:linear-gradient(180deg,' + c[0] + ',' + c[1] + ' 60%,' + c[2] + ')"></div>' +
+        '<div class="es-rib r1"></div><div class="es-rib r2"></div><div class="es-rib r3"></div><canvas class="es-sparks" data-stars="1"></canvas>' +
+        '<div class="es-ly d2" style="height:30%"><svg viewBox="0 0 1600 400" preserveAspectRatio="xMidYMax slice"><path d="' + ridge(7, 280, 150, 10) + '" fill="#0c0f1c"/></svg></div><div class="es-veil"></div>';
+    }
+    if (bg === 'sea') {
+      const c = SKIES.sea, P = PHASES[ph];
+      return '<div class="es-sky" style="background:linear-gradient(180deg,' + P.sky[0] + ',' + P.sky[1] + ' 55%,' + P.sky[2] + ')"></div><div class="es-glow" style="background:radial-gradient(40% 30% at 50% 62%,' + P.glow + '66,transparent 70%)"></div>' +
+        [['34%', 120, 10, '#3a1a3c', 'd1'], ['26%', 150, 14, '#28142e', 'd2'], ['17%', 180, 18, '#181020', 'd3']].map((w, i) => '<div class="es-ly ' + w[4] + '" style="height:' + w[0] + '"><svg viewBox="0 0 1600 400" preserveAspectRatio="none"><path d="' + wave(i + 1, w[1], w[2] * 3) + '" fill="' + w[3] + '"/></svg></div>').join('') +
+        '<canvas class="es-sparks"></canvas><div class="es-veil"></div>';
+    }
+    return sceneHTML(ph);
+  }
   function sceneHTML(ph) {
     const P = PHASES[ph];
     const lay = (i, h, base, amp, n, cls) => '<div class="es-ly ' + cls + '" style="height:' + h + '"><svg viewBox="0 0 1600 400" preserveAspectRatio="xMidYMax slice"><path d="' + ridge(i + 3, base, amp, n) + '" fill="' + P.ridge[i] + '"/></svg></div>';
@@ -65,7 +86,9 @@
     '<div class="h3-clock"></div>' +
     '<button class="h3-cust" type="button"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4.5h7M12.5 4.5h1M2.5 11.5h1M6.5 11.5h7"/><circle cx="11" cy="4.5" r="1.6"/><circle cx="5" cy="11.5" r="1.6"/></svg>Customize</button>' +
     '<div class="h3-pop" hidden><div class="h3-pt">Accent</div><div class="h3-sw"></div>' +
-    '<div class="h3-pt">Home</div><label class="h3-row"><input type="checkbox" id="h3scene"> Ember scene</label><label class="h3-row"><input type="checkbox" id="h3tiles"> Top sites</label><label class="h3-row"><input type="checkbox" id="h3clock"> Clock</label>' +
+    '<div class="h3-pt">Background</div><div class="h3-bgs"></div><input type="file" accept="image/*" id="h3file" hidden>' +
+    '<div class="h3-pt">Light</div><div class="h3-seg" id="h3time"><button data-t="auto">Auto</button><button data-t="dawn">Dawn</button><button data-t="day">Day</button><button data-t="dusk">Dusk</button><button data-t="night">Night</button></div>' +
+    '<div class="h3-pt">Home</div><label class="h3-row"><input type="checkbox" id="h3scene"> Show background</label><label class="h3-row"><input type="checkbox" id="h3tiles"> Top sites</label><label class="h3-row"><input type="checkbox" id="h3clock"> Clock</label>' +
     '<button type="button" class="h3-link" id="h3reset">Show hidden sites again</button></div>';
   if (start) start.prepend(home);
   const input = home.querySelector('#h3q'), form = home.querySelector('.h3-box'), es = home.querySelector('.es');
@@ -75,7 +98,12 @@
   const oldQ = q$('#q'); if (oldQ) { oldQ.tabIndex = -1; oldQ.addEventListener('focus', () => setTimeout(() => input.focus(), 0)); if (document.activeElement === oldQ || document.activeElement === document.body) input.focus(); }
 
   let curPhase = '';
-  function paintScene() { const ph = phaseNow(); if (ph === curPhase) return; curPhase = ph; es.innerHTML = sceneHTML(ph); es.dataset.phase = ph; startSparks(); }
+  const phasePicked = () => { const t = store('time', 'auto'); return t === 'auto' ? phaseNow() : t; };
+  function paintScene(force) {
+    const bg = store('bg', 'ember'), ph = phasePicked(), key = bg + ph;
+    if (key === curPhase && !force) return; curPhase = key;
+    es.innerHTML = bgHTML(bg, ph); es.dataset.phase = ph; es.dataset.bg = bg; startSparks();
+  }
 
   // sparks: a few dozen embers drifting up, paused when the home page isn't showing
   let raf = 0;
@@ -84,7 +112,8 @@
     const cv = es.querySelector('.es-sparks'); if (!cv || still) return;
     const ctx = cv.getContext('2d'); let W = 0, H = 0;
     const fit = () => { const dpr = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
-    const spark = (y) => ({ x: Math.random() * W, y: y == null ? H + 10 : y, r: 0.6 + Math.random() * 1.6, vy: 0.15 + Math.random() * 0.45, ph: Math.random() * 6.28, sw: 0.3 + Math.random() * 0.7, life: 0.5 + Math.random() * 0.5, hue: Math.random() < 0.7 ? '255,150,70' : '255,95,140' });
+    const starry = cv.dataset.stars === '1';
+    const spark = (y) => starry ? { x: Math.random() * W, y: y == null ? Math.random() * H * 0.7 : y * 0.7, r: 0.4 + Math.random() * 0.9, vy: 0, ph: Math.random() * 6.28, sw: 0, life: 1, hue: '235,240,255' } : ({ x: Math.random() * W, y: y == null ? H + 10 : y, r: 0.6 + Math.random() * 1.6, vy: 0.15 + Math.random() * 0.45, ph: Math.random() * 6.28, sw: 0.3 + Math.random() * 0.7, life: 0.5 + Math.random() * 0.5, hue: Math.random() < 0.7 ? '255,150,70' : '255,95,140' });
     let ps = [], last = 0;
     const loop = (ts) => {
       raf = requestAnimationFrame(loop);
@@ -94,7 +123,7 @@
       ctx.clearRect(0, 0, W, H); ctx.globalCompositeOperation = 'lighter';
       for (const p of ps) {
         p.y -= p.vy; p.ph += 0.02; p.x += Math.sin(p.ph) * p.sw * 0.3;
-        const k = Math.max(0, Math.min(1, p.y / H)) * p.life, a = k * (0.55 + 0.45 * Math.sin(p.ph * 3));
+        const k = starry ? 0.8 : Math.max(0, Math.min(1, p.y / H)) * p.life, a = k * (0.55 + 0.45 * Math.sin(p.ph * 3));
         if (p.y < -10) Object.assign(p, spark());
         const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 5);
         g.addColorStop(0, 'rgba(' + p.hue + ',' + Math.max(0, a * 0.9).toFixed(3) + ')'); g.addColorStop(1, 'rgba(' + p.hue + ',0)');
@@ -161,7 +190,31 @@
   const opt = (id, key) => { const c = home.querySelector(id); const on = () => home.classList.toggle(key + '-on', c.checked); c.checked = store(key, true); on(); c.onchange = () => { save(key, c.checked); on(); }; };
   opt('#h3scene', 'scene'); opt('#h3tiles', 'tiles'); opt('#h3clock', 'clock');
   home.querySelector('#h3reset').onclick = () => { save('hiddenSites', []); paintTiles(); };
-  paintSw(); paintClock(); paintTiles();
+  const bgs = home.querySelector('.h3-bgs'), file = home.querySelector('#h3file'), seg = home.querySelector('#h3time');
+  function paintBgs() {
+    const c = store('bg', 'ember'), ph = store('photo', '');
+    bgs.innerHTML = BGS.map(b => '<button type="button" data-b="' + b[0] + '" class="bg-' + b[0] + '"' + (b[0] === c ? ' aria-pressed="true"' : '') + (b[0] === 'photo' && ph ? ' style="background-image:url(\'' + esc(ph.replace(/['"\\)]/g, '')) + '\')"' : '') + '><span>' + b[1] + '</span></button>').join('');
+    seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === store('time', 'auto')));
+  }
+  bgs.onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.b === 'photo' && (!store('photo', '') || b.getAttribute('aria-pressed') === 'true')) { file.click(); return; }
+    save('bg', b.dataset.b); paintBgs(); paintScene(true);
+  };
+  file.onchange = () => {
+    const f = file.files && file.files[0]; file.value = ''; if (!f) return;
+    const img = new Image(), url = URL.createObjectURL(f);
+    img.onload = () => { // shrink to 1920px wide JPEG so it fits in local storage
+      const k = Math.min(1, 1920 / img.width), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      let data = c.toDataURL('image/jpeg', 0.82); if (data.length > 4e6) data = c.toDataURL('image/jpeg', 0.6);
+      save('photo', data); if (store('photo', '') !== data) { alert('That picture is too big to keep. Try a smaller one.'); return; }
+      save('bg', 'photo'); paintBgs(); paintScene(true);
+    };
+    img.onerror = () => URL.revokeObjectURL(url); img.src = url;
+  };
+  seg.onclick = e => { const b = e.target.closest('button'); if (!b) return; save('time', b.dataset.t); paintBgs(); paintScene(true); };
+  paintBgs(); paintSw(); paintClock(); paintTiles();
   setInterval(paintClock, 20000);
 
   // tabs: a quiet spinner while a page loads; count visits for top sites

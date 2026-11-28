@@ -83,7 +83,7 @@
     }
     const ax = t.ax || {};
     const head = '<div class="ax-head"><img src="' + LOGO + '" alt=""><span>Aster</span><span class="ax-tag">' + (ax.deep ? 'Answer' : 'Overview') + '</span><span class="ax-sp"></span>' +
-      (ax.state === 'done' ? '<button class="ax-ib" data-a="copy">Copy</button><button class="ax-ib" data-a="redo" title="Ask again">Redo</button>' : '') + '</div>';
+      (ax.state === 'done' ? '<button class="ax-ib" data-a="simpler">Simpler</button><button class="ax-ib" data-a="deeper">More detail</button><button class="ax-ib" data-a="copy">Copy</button><button class="ax-ib" data-a="redo" title="Ask again">Redo</button>' : '') + '</div>';
     if (!ax.state || ax.q !== t.q) {
       card.innerHTML = '<div class="ax-ask"><img src="' + LOGO + '" alt=""><span>Get a quick answer from Aster, based on these results.</span><button class="ax-btn" data-a="go">Ask Aster</button></div>';
     } else if (ax.state === 'loading') {
@@ -115,6 +115,12 @@
       const a = b.dataset.a;
       if (a === 'go' || a === 'redo') runOverview(t);
       else if (a === 'signin') { const s = q$('#signin'); if (s) s.click(); }
+      else if (a === 'simpler' || a === 'deeper') {
+        const v = a === 'simpler' ? 'Explain that more simply' : 'Go into more detail';
+        const item = { q: v, a: null }; ax.qa.push(item); paintOverview(t);
+        const m = (a === 'simpler' ? 'Rewrite your answer in plain, simple words a 12-year-old would follow. Keep the [n] citations.' : 'Give a fuller answer with more detail and context, up to 250 words, using the search results. Keep the [n] citations.') + '\n\nThe search was "' + t.q + '" and you answered:\n' + ax.reply;
+        ask(m.slice(0, 1500), pageFor(t)).then(r => { item.a = r.reply || ''; item.err = r.reply ? null : r.error; paintOverview(t); });
+      }
       else if (a === 'more') { ax.expanded = true; paintOverview(t); }
       else if (a === 'copy') { try { navigator.clipboard.writeText(ax.reply); b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1200); } catch (_) {} }
       else if (a === 'autooff' || a === 'autoon') { setPref('auto', a === 'autoon' ? 'on' : 'off'); paintOverview(t); }
@@ -172,7 +178,7 @@
       const can = k !== 'none';
       log.innerHTML = '<div class="axp-empty"><h4>' + (can ? 'Ask about this page' : 'Ask Aster anything') + '</h4>' +
         (can ? 'Aster can summarize it, pull out the key points, or answer questions about it. Select text on the page first to ask about just that part.' : 'Open a page to ask about it, or ask a general question below.') +
-        '<div class="axp-chips">' + (can ? '<button data-c="sum">Summarize</button><button data-c="key">Key points</button><button data-c="simple">Explain simply</button><button data-c="sel">Explain selection</button>' : '') + '</div></div>';
+        '<div class="axp-chips">' + (can ? '<button data-c="sum">Summarize</button><button data-c="key">Key points</button><button data-c="simple">Explain simply</button><button data-c="sel">Explain selection</button><button data-c="tr">Translate</button><button data-c="todo">Dates and to-dos</button>' : '') + '<button data-c="cmp">Compare open tabs</button>' + '</div></div>';
     } else {
       log.innerHTML = msgs.map(m => m.role === 'me' ? '<div class="axp-msg me">' + esc(m.text) + '</div>'
         : m.role === 'wait' ? '<div class="axp-msg ai">' + skel() + '</div>'
@@ -187,14 +193,26 @@
     sum: ['Summarize this page', 'Summarize this page in 3–5 sentences. Lead with what it is about and the main takeaway.'],
     key: ['Key points', 'List the key points of this page as 4–7 short bullets.'],
     simple: ['Explain simply', 'Explain what this page says in plain, simple words, like to a curious 12-year-old. Keep it short.'],
-    sel: ['Explain the selected text', null]
+    sel: ['Explain the selected text', null],
+    tr: ['Translate this page', 'Translate the main content of this page into ' + (navigator.language && !/^en/i.test(navigator.language) ? new Intl.DisplayNames(['en'], { type: 'language' }).of(navigator.language.split('-')[0]) : 'English') + '. If it is already in that language, translate it into French instead. Keep it readable; skip menus and footers.'],
+    todo: ['Find dates and to-dos', 'List any dates, deadlines, prices, addresses and things I need to do from this page, as short bullets. Say "Nothing like that here" if there are none.'],
+    cmp: ['Compare my open tabs', 'tabs']
   };
   let busy = false;
   async function submit(label, prompt) {
     const t = curTab(); if (busy) return;
     const key = t ? t.id : 0; const msgs = chats.get(key) || []; chats.set(key, msgs);
     busy = true; send.disabled = true;
-    const { page, sel } = await readPage(t);
+    let { page, sel } = await readPage(t);
+    if (prompt === 'tabs') {
+      const web = tabs.filter(x => !x.priv && x.mode === 'web' && x.wv).slice(0, 5);
+      if (web.length < 2) { msgs.push({ role: 'err', text: 'Open at least two pages (not private) to compare them.' }); busy = false; send.disabled = false; return paintPanel(); }
+      const parts = [];
+      for (let i = 0; i < web.length; i++) { const r = await readPage(web[i]); if (r.page) parts.push('[Tab ' + (i + 1) + '] ' + r.page.title + '\n' + r.page.url + '\n' + String(r.page.text).slice(0, Math.floor(13000 / web.length) - 200)); }
+      page = { title: 'Open tabs in Ember', url: 'https://ember.lareon.org/tabs', text: parts.join('\n\n') };
+      prompt = 'Compare these ' + parts.length + ' open tabs for me. Say what each one is in a line, then how they differ and which is best for what. If they are products, compare price and features. Be brief.';
+      sel = '';
+    }
     if (prompt === null) {
       if (!sel) { msgs.push({ role: 'err', text: 'Select some text on the page first, then tap Explain selection.' }); busy = false; send.disabled = false; return paintPanel(); }
       prompt = 'Explain this part of the page in plain words, with any context needed:\n"""' + sel + '"""';
