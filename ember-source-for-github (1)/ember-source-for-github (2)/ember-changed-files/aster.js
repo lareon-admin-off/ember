@@ -58,9 +58,12 @@
   }
   const pageFor = (t) => ({ title: 'Search results for ' + t.q, url: 'https://ember.lareon.org/search?q=' + encodeURIComponent(t.q), text: resultsText(t) });
 
+  const askPrompt = q => 'The user asked Aster from the Ember address bar: "' + q + '"\n' +
+    'Answer it well and directly, like a knowledgeable friend. Use the numbered search results in the page text when they help and cite them like [1]. ' +
+    'Use short paragraphs and bullets where they help. Up to 220 words. No preamble.';
   function runOverview(t) {
-    const q = t.q; const ax = t.ax = { q, state: 'loading', qa: [] };
-    ask(overviewPrompt(q), pageFor(t)).then(r => {
+    const q = t.q; const deep = t.axAsk === q; const ax = t.ax = { q, state: 'loading', qa: [], deep };
+    ask(deep ? askPrompt(q) : overviewPrompt(q), pageFor(t)).then(r => {
       if (t.ax !== ax) return;
       if (r.reply) { ax.state = 'done'; ax.reply = r.reply; }
       else { ax.state = r.error === 'signed-out' ? 'signin' : 'error'; ax.err = r.error; }
@@ -79,7 +82,7 @@
       list.parentNode.insertBefore(card, list);
     }
     const ax = t.ax || {};
-    const head = '<div class="ax-head"><img src="' + LOGO + '" alt=""><span>Aster</span><span class="ax-tag">Overview</span><span class="ax-sp"></span>' +
+    const head = '<div class="ax-head"><img src="' + LOGO + '" alt=""><span>Aster</span><span class="ax-tag">' + (ax.deep ? 'Answer' : 'Overview') + '</span><span class="ax-sp"></span>' +
       (ax.state === 'done' ? '<button class="ax-ib" data-a="copy">Copy</button><button class="ax-ib" data-a="redo" title="Ask again">Redo</button>' : '') + '</div>';
     if (!ax.state || ax.q !== t.q) {
       card.innerHTML = '<div class="ax-ask"><img src="' + LOGO + '" alt=""><span>Get a quick answer from Aster, based on these results.</span><button class="ax-btn" data-a="go">Ask Aster</button></div>';
@@ -90,7 +93,7 @@
     } else if (ax.state === 'error') {
       card.innerHTML = head + '<div class="ax-err">' + esc(errText(ax.err)) + ' <button class="ax-ib" data-a="redo">Try again</button></div>';
     } else {
-      const long = ax.reply.length > 520 && !ax.expanded && !ax.qa.length;
+      const long = !ax.deep && ax.reply.length > 520 && !ax.expanded && !ax.qa.length;
       card.innerHTML = head + '<div class="ax-body">' + md(ax.reply) + '</div>' +
         (long ? '<button class="ax-more" data-a="more">Show more</button>' : '') +
         ax.qa.map(x => '<div class="ax-qa"><div class="ax-q">' + esc(x.q) + '</div>' + (x.a == null ? skel() : '<div class="ax-body" style="padding:0">' + (x.err ? '<p>' + esc(errText(x.err)) + '</p>' : md(x.a)) + '</div>') + '</div>').join('') +
@@ -128,7 +131,7 @@
         if (r.loading || r.failed || !r.results || !r.results.length) return;
         if ((t.page || 1) !== 1) return;
         if (t.ax && t.ax.q === t.q) return paintOverview(t);
-        if (!t.priv && pref('auto', 'on') === 'on' && looksLikeQuestion(t.q)) runOverview(t);
+        if (t.axAsk === t.q || (!t.priv && pref('auto', 'on') === 'on' && looksLikeQuestion(t.q))) runOverview(t);
         else paintOverview(t);
       } catch (_) {}
     };
@@ -265,5 +268,5 @@
     h.innerHTML = '<kbd>' + k + '</kbd><kbd>J</kbd> ask Aster about any page &nbsp;·&nbsp; <kbd>' + k + '</kbd><kbd>T</kbd> new tab';
     start.append(h);
   }
-  const sp = q$('#start > p'); if (sp) sp.textContent = 'Search the web, or ask Aster.';
+  window.EmberAster = { toggle: togglePanel };
 })();

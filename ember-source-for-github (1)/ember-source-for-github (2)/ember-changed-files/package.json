@@ -39,6 +39,7 @@
       "index.html",
       "ember2.css",
       "aster.js",
+      "ember20.js",
       "welcome.js",
       "welcome.html",
       "assets/**"

@@ -1,10 +1,13 @@
 {
-  "1.2.0": [
-    "A new look that matches the Lareon app: calmer colours, Geist type, and pages that sit in a rounded frame.",
-    "Aster overviews: question-style searches get a short answer from Aster above the results, with numbered links to its sources. Ask follow-ups right there.",
-    "For other searches, tap Ask Aster on the results page. Turn auto overviews off any time from the overview itself.",
-    "Ask Aster about any page (Ctrl+J, or the Aster button): summarize it, get the key points, explain it simply, or explain text you selected.",
-    "Aster only reads a page when you ask, and private tabs never get automatic overviews."
+  "2.0.0": [
+    "Ember 2.0 has a whole new look that matches the Lareon app: calm dark colours, Geist type, and pages in a rounded frame.",
+    "A new home page with a greeting, the time, and your most visited sites (kept on this device only).",
+    "Ask Aster from anywhere: switch the home search to Ask Aster (press Tab), or start any address bar search with ?.",
+    "Aster overviews: question-style searches get a short answer above the results, with numbered sources and follow-ups.",
+    "Ask Aster about any page (Ctrl+J): summarize it, get the key points, explain it simply, or explain text you selected.",
+    "Pick an accent colour from the home page (Customize).",
+    "Tabs show a small spinner while a page loads.",
+    "Aster only reads a page when you ask, and private tabs never get automatic overviews or count toward top sites."
   ],
   "1.1.0": [
     "The address bar now suggests searches as you type, and shows your past searches. Signed in, your searches follow you to your other devices. Turn suggestions off in Settings.",
