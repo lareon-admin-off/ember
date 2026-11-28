@@ -1,4 +1,5 @@
-// Ember 2.0: home page, Ask Aster from the address bar, top sites, tab loading states, accent colours.
+// Ember 2.0: the Ember scene home page, top sites, "?" asks Aster, accent colours, tab spinners,
+// and the 2.0 release screen on first launch. Inspired by the Lareon app's wallpapers and 2.0 intro.
 (function () {
   'use strict';
   const q$ = s => document.querySelector(s);
@@ -6,6 +7,7 @@
   const store = (k, d) => { try { const v = localStorage.getItem('ember2.' + k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } };
   const save = (k, v) => { try { localStorage.setItem('ember2.' + k, JSON.stringify(v)); } catch (_) {} };
   const mac = /Mac/i.test(navigator.platform), K = mac ? '⌘' : 'Ctrl';
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ── accent colours (Lareon app palettes)
   const ACCENTS = [['ember', '#ff7c1f', 'Ember'], ['aster', '#ffb21e', 'Aster'], ['rustle', '#ff5c9d', 'Rustle'], ['dusk', '#c46bff', 'Dusk'], ['ward', '#5b8cff', 'Ward'], ['cove', '#2fcfb8', 'Cove']];
@@ -16,7 +18,7 @@
   }
   applyAccent(store('accent', 'ember'));
 
-  // ── Ask Aster: "? question" or "ask question" in any box, or the Ask switch on the home page
+  // ── "? question" or "ask question" in the address bar goes to Aster (answer above the results)
   function askAster(q) {
     q = String(q || '').replace(/^\s*(\?|ask\s+)/i, '').trim(); if (!q) return;
     const t = cur(); t.axAsk = q; search(q);
@@ -27,7 +29,82 @@
     return origGo.apply(this, arguments);
   };
 
-  // ── top sites: counted on this device from the pages you open (never private tabs)
+  // ── the Ember scene: a warm ridge at the hour you're in, with sparks drifting up
+  const PHASES = {
+    dawn: { sky: ['#1b1330', '#5e2a52', '#e8794d'], glow: '#ffb070', ridge: ['#4a2340', '#331a33', '#1f1424'] },
+    day: { sky: ['#24173a', '#6e3058', '#f08a52'], glow: '#ffc07a', ridge: ['#52284a', '#381c38', '#211527'] },
+    dusk: { sky: ['#160f26', '#5a1f45', '#ff7c1f'], glow: '#ff8a3d', ridge: ['#45203d', '#2d162f', '#1a1120'] },
+    night: { sky: ['#0d0a17', '#24122e', '#4a1a35'], glow: '#c2410c', ridge: ['#26152d', '#1b1022', '#140d19'] }
+  };
+  const phaseNow = () => { const h = new Date().getHours(); return h >= 5 && h < 8 ? 'dawn' : h >= 8 && h < 17 ? 'day' : h >= 17 && h < 20 ? 'dusk' : 'night'; };
+  function ridge(seed, base, amp, n) { // a soft mountain line, the same every time for a seed
+    let x = seed * 9301 + 49297; const pts = [];
+    const r = () => ((x = (x * 9301 + 49297) % 233280) / 233280);
+    for (let i = 0; i <= n; i++) pts.push([i * (1600 / n), base - amp * (0.35 + r() * 0.65) * (0.6 + 0.4 * Math.sin(i * 0.7 + seed))]);
+    let d = 'M-20 400 L' + pts[0][0] + ' ' + pts[0][1];
+    for (let i = 1; i < pts.length; i++) { const [px, py] = pts[i - 1], [cx, cy] = pts[i]; d += ' Q' + px + ' ' + py + ' ' + ((px + cx) / 2) + ' ' + ((py + cy) / 2); }
+    return d + ' L1620 ' + pts[pts.length - 1][1] + ' L1620 400 Z';
+  }
+  function sceneHTML(ph) {
+    const P = PHASES[ph];
+    const lay = (i, h, base, amp, n, cls) => '<div class="es-ly ' + cls + '" style="height:' + h + '"><svg viewBox="0 0 1600 400" preserveAspectRatio="xMidYMax slice"><path d="' + ridge(i + 3, base, amp, n) + '" fill="' + P.ridge[i] + '"/></svg></div>';
+    return '<div class="es-sky" style="background:linear-gradient(180deg,' + P.sky[0] + ' 0%,' + P.sky[1] + ' 58%,' + P.sky[2] + ' 100%)"></div>' +
+      '<div class="es-glow" style="background:radial-gradient(60% 55% at 50% 100%,' + P.glow + '55,transparent 70%)"></div>' +
+      lay(0, '46%', 250, 170, 9, 'd1') + lay(1, '36%', 270, 130, 12, 'd2') + lay(2, '24%', 300, 90, 16, 'd3') +
+      '<canvas class="es-sparks"></canvas><div class="es-veil"></div>';
+  }
+
+  // ── home page
+  const start = q$('#start');
+  const home = document.createElement('div'); home.className = 'home3';
+  home.innerHTML =
+    '<div class="es"></div>' +
+    '<div class="h3-mid"><div class="h3-brand"><img src="assets/mark.svg" alt=""><span>ember<b>.</b></span></div>' +
+    '<form class="h3-box" autocomplete="off"><span class="h3-ico"></span><input id="h3q" spellcheck="false" placeholder="Search or type an address"><kbd class="h3-k">?</kbd></form>' +
+    '<div class="h3-tiles"></div></div>' +
+    '<div class="h3-clock"></div>' +
+    '<button class="h3-cust" type="button"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4.5h7M12.5 4.5h1M2.5 11.5h1M6.5 11.5h7"/><circle cx="11" cy="4.5" r="1.6"/><circle cx="5" cy="11.5" r="1.6"/></svg>Customize</button>' +
+    '<div class="h3-pop" hidden><div class="h3-pt">Accent</div><div class="h3-sw"></div>' +
+    '<div class="h3-pt">Home</div><label class="h3-row"><input type="checkbox" id="h3scene"> Ember scene</label><label class="h3-row"><input type="checkbox" id="h3tiles"> Top sites</label><label class="h3-row"><input type="checkbox" id="h3clock"> Clock</label>' +
+    '<button type="button" class="h3-link" id="h3reset">Show hidden sites again</button></div>';
+  if (start) start.prepend(home);
+  const input = home.querySelector('#h3q'), form = home.querySelector('.h3-box'), es = home.querySelector('.es');
+  form.querySelector('.h3-k').title = 'Start with ? to ask Aster';
+  form.onsubmit = e => { e.preventDefault(); const v = input.value.trim(); if (!v) return; input.value = ''; home.classList.remove('asking'); go(v); };
+  input.addEventListener('input', () => home.classList.toggle('asking', /^\s*\?/.test(input.value)));
+  const oldQ = q$('#q'); if (oldQ) { oldQ.tabIndex = -1; oldQ.addEventListener('focus', () => setTimeout(() => input.focus(), 0)); if (document.activeElement === oldQ || document.activeElement === document.body) input.focus(); }
+
+  let curPhase = '';
+  function paintScene() { const ph = phaseNow(); if (ph === curPhase) return; curPhase = ph; es.innerHTML = sceneHTML(ph); es.dataset.phase = ph; startSparks(); }
+
+  // sparks: a few dozen embers drifting up, paused when the home page isn't showing
+  let raf = 0;
+  function startSparks() {
+    cancelAnimationFrame(raf);
+    const cv = es.querySelector('.es-sparks'); if (!cv || still) return;
+    const ctx = cv.getContext('2d'); let W = 0, H = 0;
+    const fit = () => { const dpr = Math.min(2, devicePixelRatio || 1); W = cv.clientWidth; H = cv.clientHeight; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+    const spark = (y) => ({ x: Math.random() * W, y: y == null ? H + 10 : y, r: 0.6 + Math.random() * 1.6, vy: 0.15 + Math.random() * 0.45, ph: Math.random() * 6.28, sw: 0.3 + Math.random() * 0.7, life: 0.5 + Math.random() * 0.5, hue: Math.random() < 0.7 ? '255,150,70' : '255,95,140' });
+    let ps = [], last = 0;
+    const loop = (ts) => {
+      raf = requestAnimationFrame(loop);
+      if (!home.offsetParent || document.hidden || !home.classList.contains('scene-on')) return;
+      if (ts - last < 32) return; last = ts; // ~30 fps is plenty
+      if (cv.clientWidth !== W || cv.clientHeight !== H) { fit(); ps = Array.from({ length: Math.round(W / 34) }, () => spark(Math.random() * H)); }
+      ctx.clearRect(0, 0, W, H); ctx.globalCompositeOperation = 'lighter';
+      for (const p of ps) {
+        p.y -= p.vy; p.ph += 0.02; p.x += Math.sin(p.ph) * p.sw * 0.3;
+        const k = Math.max(0, Math.min(1, p.y / H)) * p.life, a = k * (0.55 + 0.45 * Math.sin(p.ph * 3));
+        if (p.y < -10) Object.assign(p, spark());
+        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 5);
+        g.addColorStop(0, 'rgba(' + p.hue + ',' + Math.max(0, a * 0.9).toFixed(3) + ')'); g.addColorStop(1, 'rgba(' + p.hue + ',0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 5, 0, 6.283); ctx.fill();
+      }
+    };
+    raf = requestAnimationFrame(loop);
+  }
+
+  // top sites, counted on this device from the pages you open (never private tabs)
   let sites = store('sites', {});
   const lastSeen = new Map();
   function track() {
@@ -41,7 +118,7 @@
       s.n++; s.last = Date.now(); if (t.fav) s.fav = t.fav;
       const ttl = (t.title || '').split(/ [-–|·] /)[0].trim(); if (ttl && ttl.length < 28 && ttl !== 'Loading…') s.name = ttl;
       const keys = Object.keys(sites); if (keys.length > 200) keys.sort((a, b) => sites[a].last - sites[b].last).slice(0, 50).forEach(k => delete sites[k]);
-      save('sites', sites); if (q$('#start') && q$('#start').offsetParent) paintTiles();
+      save('sites', sites);
     });
   }
   const hidden = () => store('hiddenSites', []);
@@ -49,82 +126,45 @@
     ['mail.lareon.org', 'https://mail.lareon.org/', 'Fledge', '#ff8a3d'], ['aster.lareon.org', 'https://aster.lareon.org/', 'Aster', '#ffc24a'],
     ['cove.lareon.org', 'https://cove.lareon.org/app', 'Cove', '#35d6c0'], ['verse.lareon.org', 'https://verse.lareon.org/app', 'Verse', '#ff7a6a'],
     ['rustle.lareon.org', 'https://rustle.lareon.org/app', 'Rustle', '#ff5c9d'], ['lareon.org', 'https://lareon.org/', 'lareon.org', '#a35cf5'],
-    ['lareon.org/verify', 'https://lareon.org/verify', 'Verify', '#8c879c']
+    ['lareon.org/verify', 'https://lareon.org/verify', 'Verify', '#8c879c'], ['en.wikipedia.org', 'https://en.wikipedia.org/', 'Wikipedia', '#cfcadc']
   ];
   function topSites() {
-    const hid = new Set(hidden());
+    const hid = new Set(hidden()), wk = Date.now() - 6048e5;
     const mine = Object.entries(sites).filter(([h, s]) => s.n >= 2 && !hid.has(h))
-      .sort((a, b) => (b[1].n + (b[1].last > Date.now() - 6048e5 ? 4 : 0)) - (a[1].n + (a[1].last > Date.now() - 6048e5 ? 4 : 0)))
+      .sort((a, b) => (b[1].n + (b[1].last > wk ? 4 : 0)) - (a[1].n + (a[1].last > wk ? 4 : 0)))
       .slice(0, 8).map(([h, s]) => ({ h, url: s.url, name: s.name || h.split('.').slice(-2, -1)[0] || h, fav: s.fav }));
     for (const [h, url, name, color] of DEFAULTS) { if (mine.length >= 8) break; if (!mine.some(m => m.h === h) && !hid.has(h)) mine.push({ h, url, name, color, lareon: true }); }
     return mine;
   }
-
-  // ── home page
-  const start = q$('#start');
-  const home = document.createElement('div'); home.className = 'home2';
-  home.innerHTML =
-    '<div class="h2-top"><div class="h2-greet"></div><div class="h2-time"></div></div>' +
-    '<form class="h2-box" autocomplete="off"><span class="h2-ico"></span><input id="h2q" spellcheck="false" placeholder="Search the web or type an address">' +
-    '<div class="h2-mode" role="tablist"><button type="button" data-m="search" role="tab">Search</button><button type="button" data-m="ask" role="tab"><img src="assets/aster.svg" alt="">Ask Aster</button></div></form>' +
-    '<div class="h2-tip"></div><div class="h2-tiles"></div>' +
-    '<button class="h2-cust" type="button" title="Customize">' + '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="5.8"/><path d="M8 2.2v11.6M2.2 8h5.8"/></svg>Customize</button>' +
-    '<div class="h2-pop" hidden><div class="h2-pop-t">Accent colour</div><div class="h2-sw"></div><label class="h2-row"><input type="checkbox" id="h2greet"> Show greeting and clock</label><label class="h2-row"><input type="checkbox" id="h2tiles"> Show top sites</label><button type="button" class="h2-link" id="h2reset">Bring back hidden sites</button></div>';
-  if (start) start.prepend(home);
-  const input = home.querySelector('#h2q'), form = home.querySelector('.h2-box'), tip = home.querySelector('.h2-tip');
-  let mode = store('homeMode', 'search');
-  function setMode(m) {
-    mode = m; save('homeMode', m);
-    home.classList.toggle('ask', m === 'ask');
-    home.querySelectorAll('.h2-mode button').forEach(b => b.setAttribute('aria-selected', b.dataset.m === m));
-    input.placeholder = m === 'ask' ? 'Ask Aster anything' : 'Search the web or type an address';
-    tip.innerHTML = m === 'ask' ? 'Aster answers using live search results, with sources. <kbd>Tab</kbd> to switch back.' : '<kbd>Tab</kbd> to ask Aster instead · or start with <kbd>?</kbd> in any address bar';
-  }
-  setMode(mode);
-  home.querySelector('.h2-mode').onclick = e => { const b = e.target.closest('button'); if (b) { setMode(b.dataset.m); input.focus(); } };
-  input.addEventListener('keydown', e => { if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); setMode(mode === 'ask' ? 'search' : 'ask'); } });
-  form.onsubmit = e => { e.preventDefault(); const v = input.value.trim(); if (!v) return; input.value = ''; if (mode === 'ask' && !/^https?:\/\//i.test(v)) askAster(v); else go(v); };
-  // the old search box stays in the page (other code focuses it); hand focus over to the new one
-  const oldQ = q$('#q'); if (oldQ) { oldQ.tabIndex = -1; oldQ.addEventListener('focus', () => setTimeout(() => input.focus(), 0)); if (document.activeElement === oldQ || document.activeElement === document.body) input.focus(); }
-
-  function paintClock() {
-    const d = new Date(), h = d.getHours();
-    const part = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-    home.querySelector('.h2-greet').textContent = part + (home.dataset.name ? ', ' + home.dataset.name : '');
-    home.querySelector('.h2-time').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ' · ' + d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
-  }
-  async function loadName() {
-    try { const s = await window.ember.acctState(); home.dataset.name = s && s.signedIn && s.name ? String(s.name).split(/\s+/)[0].slice(0, 24) : ''; } catch (_) {}
-    paintClock();
-  }
   function paintTiles() {
-    const box = home.querySelector('.h2-tiles');
-    box.innerHTML = topSites().map(s => {
-      let icon;
-      icon = '<b style="' + (s.color ? 'color:' + s.color : '') + '">' + esc((s.name[0] || '•').toUpperCase()) + '</b>' + (s.fav ? '<img src="' + esc(s.fav) + '" alt="" onerror="this.remove()">' : '');
-      return '<a class="h2-tile' + (s.lareon ? ' lareon' : '') + '" href="#" data-u="' + esc(s.url) + '" data-h="' + esc(s.h) + '" title="' + esc(s.url) + '"><span class="h2-fi"' + (s.color ? ' style="--c:' + s.color + '"' : '') + '>' + icon + '</span><span class="h2-nm">' + esc(s.name) + '</span><i title="Remove" aria-label="Remove">×</i></a>';
-    }).join('');
+    home.querySelector('.h3-tiles').innerHTML = topSites().map(s =>
+      '<a class="h3-tile" href="#" data-u="' + esc(s.url) + '" data-h="' + esc(s.h) + '" title="' + esc(s.url) + '"><span class="h3-fi"' + (s.color ? ' style="--c:' + s.color + '"' : '') + '><b>' + esc((s.name[0] || '•').toUpperCase()) + '</b>' +
+      (s.fav ? '<img src="' + esc(s.fav) + '" alt="" onerror="this.remove()">' : '') + '</span><span class="h3-nm">' + esc(s.name) + '</span><i title="Remove from top sites" aria-label="Remove">×</i></a>').join('');
   }
-  home.querySelector('.h2-tiles').addEventListener('click', e => {
-    const a = e.target.closest('.h2-tile'); if (!a) return; e.preventDefault();
+  home.querySelector('.h3-tiles').addEventListener('click', e => {
+    const a = e.target.closest('.h3-tile'); if (!a) return; e.preventDefault();
     if (e.target.tagName === 'I') { const h = hidden(); h.push(a.dataset.h); save('hiddenSites', h); paintTiles(); return; }
     go(a.dataset.u);
   });
+  function paintClock() {
+    const d = new Date();
+    home.querySelector('.h3-clock').innerHTML = '<b>' + esc(d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + '</b><span>' + esc(d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })) + '</span>';
+    paintScene();
+  }
   // customize
-  const pop = home.querySelector('.h2-pop');
-  home.querySelector('.h2-cust').onclick = e => { e.stopPropagation(); pop.hidden = !pop.hidden; };
+  const pop = home.querySelector('.h3-pop');
+  home.querySelector('.h3-cust').onclick = e => { e.stopPropagation(); pop.hidden = !pop.hidden; };
   document.addEventListener('click', e => { if (!pop.hidden && !e.composedPath().includes(pop)) pop.hidden = true; });
-  const sw = home.querySelector('.h2-sw');
-  function paintSw() { const cur = store('accent', 'ember'); sw.innerHTML = ACCENTS.map(a => '<button type="button" data-a="' + a[0] + '" title="' + a[2] + '" style="--c:' + a[1] + '"' + (a[0] === cur ? ' aria-pressed="true"' : '') + '></button>').join(''); }
+  const sw = home.querySelector('.h3-sw');
+  function paintSw() { const c = store('accent', 'ember'); sw.innerHTML = ACCENTS.map(a => '<button type="button" data-a="' + a[0] + '" title="' + a[2] + '" style="--c:' + a[1] + '"' + (a[0] === c ? ' aria-pressed="true"' : '') + '></button>').join(''); }
   sw.onclick = e => { const b = e.target.closest('button'); if (!b) return; save('accent', b.dataset.a); applyAccent(b.dataset.a); paintSw(); };
-  const opt = (id, key) => { const c = home.querySelector(id); c.checked = store(key, true); home.classList.toggle('no-' + key, !c.checked); c.onchange = () => { save(key, c.checked); home.classList.toggle('no-' + key, !c.checked); }; };
-  opt('#h2greet', 'greet'); opt('#h2tiles', 'tiles');
-  home.querySelector('#h2reset').onclick = () => { save('hiddenSites', []); paintTiles(); };
-  paintSw(); paintClock(); paintTiles(); loadName();
-  setInterval(paintClock, 15000);
-  if (window.ember && window.ember.onAcctLinked) try { window.ember.onAcctLinked(() => setTimeout(loadName, 500)); } catch (_) {}
+  const opt = (id, key) => { const c = home.querySelector(id); const on = () => home.classList.toggle(key + '-on', c.checked); c.checked = store(key, true); on(); c.onchange = () => { save(key, c.checked); on(); }; };
+  opt('#h3scene', 'scene'); opt('#h3tiles', 'tiles'); opt('#h3clock', 'clock');
+  home.querySelector('#h3reset').onclick = () => { save('hiddenSites', []); paintTiles(); };
+  paintSw(); paintClock(); paintTiles();
+  setInterval(paintClock, 20000);
 
-  // ── tabs: a quiet spinner while a page loads, and track visits for top sites
+  // tabs: a quiet spinner while a page loads; count visits for top sites
   setInterval(() => {
     track();
     document.querySelectorAll('#tabs .tab').forEach(b => {
@@ -133,10 +173,43 @@
       b.classList.toggle('loading', l);
     });
   }, 400);
-
-  // focus the home search on a new tab
   if (typeof select === 'function') {
     const os = select;
     window.select = select = function () { const r = os.apply(this, arguments); try { const t = cur(); if (t && t.mode !== 'web' && t.mode !== 'search' && t.mode !== 'lib') { paintClock(); paintTiles(); setTimeout(() => input.focus(), 30); } } catch (_) {} return r; };
   }
+
+  // ── Ember 2.0 release screen (first launch of 2.0 only)
+  const ic = d => '<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
+  const FEATURES = [
+    [ic('<path d="M2 16l5-7 3 4 2-3 6 6"/><circle cx="14" cy="5" r="2"/>'), 'A home with a view', 'The new Ember scene follows the time of day, with sparks drifting up. Your top sites sit right under the search.', 'New tab'],
+    [ic('<rect x="2.5" y="3.5" width="15" height="13" rx="3"/><path d="M2.5 7.5h15"/>'), 'Rebuilt to match Lareon', 'Calmer colours, Geist type, glass, and pages in a rounded frame. Pick your own accent colour.', 'Customize'],
+    [ic('<circle cx="8.5" cy="8.5" r="5"/><path d="M12.5 12.5 17 17"/>'), 'Answers above results', 'Ask a question and Aster sums up the results at the top, with numbered sources you can open.', 'Search'],
+    [ic('<path d="M4 4h12v9H8l-4 3z"/>'), 'Ask about any page', 'Summarize what you’re reading, get the key points, or have a selection explained.', K + '+J'],
+    [ic('<path d="M7 7.5a3 3 0 1 1 4 2.8c-.7.3-1 .8-1 1.5V13M10 16h.01"/>'), 'Start with ? to ask', 'Type ? before anything in the address bar and Aster answers it, with sources.', '? in the bar'],
+    [ic('<path d="M10 2.5 3.5 5v5c0 4 2.8 6.6 6.5 7.5 3.7-.9 6.5-3.5 6.5-7.5V5z"/><path d="m7.2 10 2 2 3.6-4"/>'), 'Still private', 'Aster reads a page only when you ask. Private tabs never get overviews or count toward top sites.', 'Always']
+  ];
+  function showRelease(force) {
+    if (!force && store('seen20', false)) return;
+    save('seen20', true);
+    const ov = document.createElement('div'); ov.id = 'e20'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', 'What’s new in Ember 2.0');
+    ov.innerHTML = '<div class="e20-bg es">' + sceneHTML('dusk') + '</div><div class="e20-rays"></div>' +
+      '<div class="e20-intro"><div class="e20-logo"><img src="assets/mark.svg" alt=""></div><div class="e20-big">ember<b>.</b> <span>2.0</span></div></div>' +
+      '<div class="e20-main"><div class="e20-tag"><img src="assets/mark.svg" alt="">Ember <i>2.0</i></div>' +
+      '<h1>The web, <span>warmer.</span></h1><p>The biggest Ember update yet. Here’s what’s new.</p>' +
+      '<div class="e20-grid">' + FEATURES.map((f, i) => '<div class="e20-card" style="--d:' + (i * 60) + 'ms"><span class="e20-ic">' + f[0] + '</span><h3>' + f[1] + '</h3><p>' + f[2] + '</p><kbd>' + esc(f[3]) + '</kbd></div>').join('') + '</div>' +
+      '<div class="e20-btns"><button class="e20-gho" data-x="look">Pick an accent</button><button class="e20-pri" data-x="go">Start browsing</button></div></div>';
+    document.body.append(ov);
+    requestAnimationFrame(() => requestAnimationFrame(() => ov.classList.add('on')));
+    const t1 = setTimeout(() => ov.classList.add('stage2'), still ? 0 : 2800);
+    const key = e => { if (e.key === 'Escape' || (e.key === 'Enter' && ov.classList.contains('stage2'))) { e.preventDefault(); e.stopPropagation(); close(); } };
+    const close = (then) => { clearTimeout(t1); document.removeEventListener('keydown', key, true); ov.classList.add('out'); setTimeout(() => { ov.remove(); if (then) then(); else input.focus(); }, 420); };
+    document.addEventListener('keydown', key, true);
+    ov.addEventListener('click', e => {
+      if (!ov.classList.contains('stage2')) { clearTimeout(t1); ov.classList.add('stage2'); return; }
+      const b = e.target.closest('[data-x]'); if (!b) return;
+      close(b.dataset.x === 'look' ? () => { pop.hidden = false; } : null);
+    });
+  }
+  window.EmberRelease = { show: () => showRelease(true) };
+  setTimeout(() => showRelease(false), 350);
 })();
