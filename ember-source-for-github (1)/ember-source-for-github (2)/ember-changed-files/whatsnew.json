@@ -9,7 +9,8 @@
     "Ask Aster about any page (Ctrl+J): summarize it, get the key points, or explain text you selected.",
     "Pick an accent colour from Customize on the home page.",
     "Tabs show a small spinner while a page loads.",
-    "Aster only reads a page when you ask, and private tabs never get overviews or count toward top sites."
+    "Aster only reads a page when you ask, and private tabs never get overviews or count toward top sites.",
+    "Check for updates any time from the ⋯ menu, or in Settings under About Ember."
   ],
   "1.1.0": [
     "The address bar now suggests searches as you type, and shows your past searches. Signed in, your searches follow you to your other devices. Turn suggestions off in Settings.",
