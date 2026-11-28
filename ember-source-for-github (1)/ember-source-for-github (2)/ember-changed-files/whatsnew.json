@@ -10,7 +10,8 @@
     "Pick an accent colour from Customize on the home page.",
     "Tabs show a small spinner while a page loads.",
     "Aster only reads a page when you ask, and private tabs never get overviews or count toward top sites.",
-    "Check for updates any time from the ⋯ menu, or in Settings under About Ember."
+    "Check for updates any time from the ⋯ menu, or in Settings under About Ember.",
+    "A new Settings page in the Lareon style: every section in a sidebar, plus new Appearance and Aster sections."
   ],
   "1.1.0": [
     "The address bar now suggests searches as you type, and shows your past searches. Signed in, your searches follow you to your other devices. Turn suggestions off in Settings.",
