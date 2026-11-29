@@ -853,19 +853,21 @@
         ? '<div class="row1"><div>Focus is on<small>' + left + ' min left. ' + X(focus.sites.join(', ')) + ' are paused.</small></div><button class="btn1 danger" id="fEnd">End early</button></div>'
         : '<p>Pause distracting sites for a while. They come back when the time is up.</p><textarea id="fsites" rows="2">' + X(focus.sites.join(', ')) + '</textarea><div class="sp-acts"><button class="btn1 pri" data-f="25">25 min</button><button class="btn1 pri" data-f="45">45 min</button><button class="btn1 pri" data-f="60">1 hour</button></div>') +
       '<h3>Snoozed tabs</h3>' + (sn.length ? sn.map((x, i) => '<div class="row1"><div>' + X(x.t || x.u) + '<small>Back ' + whenTxt(x.wake) + '</small></div><button class="btn1" data-wake="' + i + '">Open now</button></div>').join('') : '<p>Nothing snoozed. Right-click a tab to snooze it.</p>') +
-      '<h3>Safety</h3><p>Safe downloads, site checks and threat protection are always on. Click the lock beside the address to see the check for a site.</p></div>';
+      '<h3>Safety</h3><div class="row1"><div>Aster site checks<small>When a page shows warning signs (a fake sign-in, a card or wallet form on an odd address, a fake virus alert), Ember asks Aster whether to block it. Only those pages are sent to Lareon: the address without anything after the ?, the title and the start of the text. Never private tabs. Lareon keeps the verdict for the site, not who asked.</small></div>' + sw('guard', guardOn) + '</div><p>Safe downloads, lookalike checks and threat protection are always on. Click the lock beside the address to see the check for a site.</p></div>';
     $('#setX').onclick = () => ov.classList.remove('show');
     { const u = $('#setUpd'); if (u) u.onclick = () => checkUpdates(u); }
     acctWire(); pwWire();
     $('#setDir').onclick = async () => { const d = E.pickFolder && await E.pickFolder(); if (d) { dlDir = d; drawSettings(); toast('Downloads will go to ' + d); } };
     $('#setStart').onchange = e => { P.startup = e.target.value; savePrefs(); };
-    ov.querySelectorAll('[data-sw]').forEach(b => b.onclick = () => { const k = b.dataset.sw; if (k === 'calm') return setCalm(!P.calm); P[k] = !P[k]; savePrefs(); barKey = ''; drawBar(); drawSettings(); });
+    ov.querySelectorAll('[data-sw]').forEach(b => b.onclick = async () => { const k = b.dataset.sw; if (k === 'calm') return setCalm(!P.calm);
+      if (k === 'guard') { try { const r = E.guardSet && await E.guardSet(!guardOn); guardOn = r ? !!r.on : !guardOn; } catch (_) {} toast(guardOn ? 'Aster site checks are on' : 'Aster site checks are off'); return drawSettings(); } P[k] = !P[k]; savePrefs(); barKey = ''; drawBar(); drawSettings(); });
     $('#setImp').onclick = importBrowsers; $('#setImpF').onclick = importFile;
     ov.querySelectorAll('[data-f]').forEach(b => b.onclick = () => startFocus(+b.dataset.f));
     const fe = $('#fEnd'); if (fe) fe.onclick = endFocus;
     ov.querySelectorAll('[data-wake]').forEach(b => b.onclick = () => { const l = snoozed(), x = l.splice(+b.dataset.wake, 1)[0]; lsSet('ember.snoozed', l); if (x) newTab(x.u); drawSettings(); });
   }
-  async function openSettings() { await refreshAcct(); await loadPw(); pw.adding = false; pw.msg = ''; pw.sure = ''; try { const s = E.settingsGet && await E.settingsGet(); if (s) dlDir = s.downloadDir; } catch (_) {} ov.classList.add('show'); drawSettings(); }
+  let guardOn = true;
+  async function openSettings() { try { const g = E.guardGet && await E.guardGet(); if (g) guardOn = !!g.on; } catch (_) {} await refreshAcct(); await loadPw(); pw.adding = false; pw.msg = ''; pw.sure = ''; try { const s = E.settingsGet && await E.settingsGet(); if (s) dlDir = s.downloadDir; } catch (_) {} ov.classList.add('show'); drawSettings(); }
   window.openEmberSettings = openSettings;
   async function jumpSettings(name) { await openSettings(); setTimeout(() => { if (window.emberSettingsJump) window.emberSettingsJump(name); }, 60); }
 
