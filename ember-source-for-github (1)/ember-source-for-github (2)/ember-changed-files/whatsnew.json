@@ -1,4 +1,12 @@
 {
+  "2.0.2": [
+    "The lock beside the address has its colours back: green when a site is safe, orange for Lareon sites, amber with “Not private” on pages that aren’t encrypted, and red with “Not safe” when something is wrong.",
+    "Settings is easier to find: a gear next to the ⋯ menu and a Settings row in the sidebar. Settings also has a search box.",
+    "The ⋯ menu now has Bookmarks, History, Downloads, Reading list, Passwords, Lareon account, Clear browsing data and Help.",
+    "Type ember://passwords, ember://history, ember://downloads or ember://bookmarks in the address bar to go straight there.",
+    "Fixed: signing in to Lareon in Settings failed for accounts with two-step sign-in. Authenticator and backup codes now work.",
+    "Fixed: the text boxes in Settings showed up as plain white boxes."
+  ],
   "2.0.0": [
     "Ember 2.0 is rebuilt to match the Lareon app: calm dark colours, Geist type, glass, and pages in a rounded frame.",
     "A new home: the Ember scene, a warm ridge that follows the time of day with sparks drifting up, plus your top sites (kept on this device only).",

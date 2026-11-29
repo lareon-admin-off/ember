@@ -226,11 +226,22 @@
     calcBox.innerHTML = '= <b>' + X(c.r) + '</b><small>Press Enter to copy</small>'; calcBox.style.display = 'block';
   });
   barEl.addEventListener('blur', () => { calcBox.style.display = 'none'; });
+  // ember:// pages, and plain words that open them (only words nobody would search for on their own)
+  const EMBER_PAGES = {
+    settings: { word: true, go: () => openSettings() },
+    passwords: { word: false, go: () => jumpSettings('Passwords') },
+    history: { word: false, go: () => openLib('history') },
+    downloads: { word: false, go: () => openLib('downloads') },
+    bookmarks: { word: false, go: () => openLib('bookmarks') },
+    reading: { word: false, go: () => openCloud('reading') },
+    account: { word: false, go: () => window.emberAccountClick && window.emberAccountClick() }
+  };
   const _go = go;
   go = function (v) {
     const c = calc(String(v));
     if (c) { calcBox.style.display = 'none'; try { navigator.clipboard.writeText(c.r.replace(/[^\d.\-e+]/g, '') || c.r); } catch (_) {} toast(c.d + ' = ' + c.r + ' (copied)'); return; }
-    if (/^ember:\/\/settings\/?$/i.test(String(v).trim())) { openSettings(); barEl.value = ''; return; }
+    { const k = String(v).trim().toLowerCase().replace(/^ember:\/\//, '').replace(/\/$/, ''); const J = EMBER_PAGES[k];
+      if (J && (/^ember:\/\//i.test(String(v).trim()) || J.word)) { barEl.value = ''; J.go(); return; } }
     return _go(v);
   };
 
@@ -297,11 +308,29 @@
   /* ---------- more menu + pills ---------- */
   const more = document.createElement('button'); more.id = 'morebtn'; more.title = 'More'; more.textContent = '⋯'; more.setAttribute('aria-label', 'More');
   const mailBtn = $('#mailbtn'); mailBtn.insertAdjacentElement('beforebegin', more); more.insertAdjacentElement('beforebegin', pill); more.insertAdjacentElement('beforebegin', fp);
+  const gear = document.createElement('button'); gear.id = 'setbtn'; gear.title = 'Settings'; gear.setAttribute('aria-label', 'Settings');
+  gear.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+  gear.onclick = () => openSettings();
+  more.insertAdjacentElement('afterend', gear);
+  // Settings in the sidebar too, right under Library
+  { const lb = $('#libbtn'); if (lb) { lb.insertAdjacentHTML('afterend', '<button id="sidesetbtn">Settings</button>'); $('#sidesetbtn').onclick = () => openSettings(); } }
   pill.classList.toggle('on', P.calm);
   more.onclick = () => {
     const r = more.getBoundingClientRect(), t = cur();
+    const mod = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+';
     showMenu(menu('moremenu'), [
-      ['Settings', openSettings, 'Ctrl+,'],
+      ['New tab', () => newTab(), mod + 'T'],
+      ['New private tab', () => newTab('', true)],
+      '-',
+      ['Bookmarks', () => openLib('bookmarks')],
+      ['Search history', () => openLib('history')],
+      ['Downloads', () => openLib('downloads')],
+      ['Reading list and collections', () => openCloud('reading'), mod + 'Shift+L'],
+      ['Passwords', () => jumpSettings('Passwords')],
+      '-',
+      ['Settings', openSettings, mod + ','],
+      ['Lareon account', () => window.emberAccountClick && window.emberAccountClick()],
+      ['Clear browsing data', () => openLib('privacy')],
       ['Check for updates', () => checkUpdates()],
       ['Reader view', () => readerView(t)],
       [P.calm ? 'Turn calm mode off' : 'Turn calm mode on', () => setCalm(!P.calm)],
@@ -309,7 +338,9 @@
       [P.bar ? 'Hide bookmarks bar' : 'Show bookmarks bar', () => { P.bar = !P.bar; savePrefs(); drawBar(); drawSettings(); }],
       '-',
       ['Pin this tab', () => t && togglePin(t)],
-      ['Snooze this tab for 1 hour', () => t && snooze(t, hrs(1))]
+      ['Snooze this tab for 1 hour', () => t && snooze(t, hrs(1))],
+      '-',
+      ['Help', () => newTab('https://lareon.org/help.html')]
     ], r.left - 150, r.bottom + 6);
   };
 
@@ -357,7 +388,7 @@
   function acctHtml() {
     const inp = 'style="width:100%;margin:6px 0"';
     if (acct.signedIn) return '<div class="row1"><div>' + X(acct.email) + '<small>' + (acct.last ? 'Last synced ' + agoTxt(acct.last) + '. ' : 'Not synced yet. ') + X(acct.msg || '') + '</small></div><button class="btn1 pri" id="acSync">Sync now</button></div><div class="row1"><div>Bookmarks, pinned tabs and settings follow you<small>Some settings apply the next time Ember starts. Manage your account at lareon.org/account.</small></div><button class="btn1" id="acOut">Sign out</button></div><div class="row1"><div>Your Ember settings<small>Startup, clean links, calm mode, bookmarks bar and focus sites. Edit them on lareon.org.</small></div><button class="btn1" id="acWeb">Open</button></div><div class="row1"><div>Lareon cloud<small>Send tabs to other devices, reading list, collections, and notes.</small></div><button class="btn1" id="acCloud">Open</button></div><div class="row1"><div>Share my open tabs<small>Lets your other devices see which pages are open here. Off by default, never includes private tabs.</small></div>' + swc(shareOn()) + '</div>';
-    if (acct.stage === 'code') return '<p>We sent a code to ' + X(acct.contact) + '.</p><input id="acCode" ' + inp + ' placeholder="6-digit code" maxlength="6" autocomplete="one-time-code"><div class="sp-acts"><button class="btn1 pri" id="acCodeGo">Confirm</button></div><p>' + X(acct.msg) + '</p>';
+    if (acct.stage === 'code') return '<p>' + (acct.app ? 'Enter the 6-digit code from your authenticator app (like Ward)' + (acct.contact ? ', or the code we sent to ' + X(acct.contact) : '') + '. A backup code works too.' : 'We sent a code to ' + X(acct.contact || 'your recovery email') + '.') + '</p><input id="acCode" ' + inp + ' placeholder="Code" maxlength="12" autocomplete="one-time-code" spellcheck="false"><div class="sp-acts"><button class="btn1 pri" id="acCodeGo">Confirm</button><button class="btn1" id="acCodeBack">Back</button></div><p>' + X(acct.msg) + '</p>';
     return '<p>Sign in with your Lareon account to sync bookmarks, pinned tabs and settings across your devices.</p><input id="acU" ' + inp + ' placeholder="Username" autocomplete="username" spellcheck="false"><input id="acP" ' + inp + ' type="password" placeholder="Password" autocomplete="current-password"><div class="sp-acts"><button class="btn1 pri" id="acGo">Sign in</button><button class="btn1" id="acNew">Create a Lareon account</button></div><p>' + X(acct.msg) + '</p>';
   }
   function acctWire() {
@@ -368,9 +399,10 @@
     ov.querySelectorAll('[data-cs]').forEach(b => b.onclick = async () => { lsSet('ember.shareTabs', !shareOn()); await clDevice(); drawSettings(); });
     if (g('acOut')) g('acOut').onclick = async () => { try { await E.acctLogout(); } catch (_) {} acct = Object.assign(acct, { signedIn: false, email: '', name: '', pending: null, stage: 'form', msg: '' }); drawSettings(); toast('Signed out of Lareon'); };
     if (g('acNew')) g('acNew').onclick = () => { ov.classList.remove('show'); newTab('https://lareon.org/account#register'); };
-    const login = async () => { acct.msg = 'Signing in…'; const r = await E.acctLogin(g('acU').value.trim(), g('acP').value); if (r.ok) { acct.signedIn = true; acct.email = r.email; acct.name = r.name || ''; acct.msg = ''; acct.stage = 'form'; drawSettings(); doSync(true); return; } if (r.needCode) { acct.stage = 'code'; acct.contact = r.contact; acct.user = r.username; acct.msg = ''; } else acct.msg = r.error || 'Could not sign in'; drawSettings(); };
+    const login = async () => { acct.msg = 'Signing in…'; const r = await E.acctLogin(g('acU').value.trim(), g('acP').value); if (r.ok) { acct.signedIn = true; acct.email = r.email; acct.name = r.name || ''; acct.msg = ''; acct.stage = 'form'; drawSettings(); doSync(true); return; } if (r.needCode) { acct.stage = 'code'; acct.contact = r.contact; acct.app = !!r.app; acct.user = r.username; acct.msg = ''; } else acct.msg = r.error || 'Could not sign in'; drawSettings(); };
     if (g('acGo')) { g('acGo').onclick = login; g('acP').onkeydown = e => { if (e.key === 'Enter') login(); }; }
-    const code = async () => { const r = await E.acctCode(acct.user, g('acCode').value.trim()); if (r.ok) { acct.signedIn = true; acct.email = r.email; acct.name = r.name || ''; acct.msg = ''; acct.stage = 'form'; drawSettings(); doSync(true); } else { acct.msg = r.error || 'That code did not work'; drawSettings(); } };
+    const code = async () => { const r = await E.acctCode(acct.user, g('acCode').value.trim()); if (r.ok) { acct.signedIn = true; acct.email = r.email; acct.name = r.name || ''; acct.msg = ''; acct.stage = 'form'; drawSettings(); doSync(true); } else { if (r.relogin) acct.stage = 'form'; acct.msg = r.error || 'That code did not work'; drawSettings(); } };
+    if (g('acCodeBack')) g('acCodeBack').onclick = () => { acct.stage = 'form'; acct.msg = ''; drawSettings(); };
     if (g('acCodeGo')) { g('acCodeGo').onclick = code; g('acCode').onkeydown = e => { if (e.key === 'Enter') code(); }; }
   }
   setTimeout(() => refreshAcct().then(() => doSync(false)), 20000);
@@ -827,6 +859,7 @@
   }
   async function openSettings() { await refreshAcct(); await loadPw(); pw.adding = false; pw.msg = ''; pw.sure = ''; try { const s = E.settingsGet && await E.settingsGet(); if (s) dlDir = s.downloadDir; } catch (_) {} ov.classList.add('show'); drawSettings(); }
   window.openEmberSettings = openSettings;
+  async function jumpSettings(name) { await openSettings(); setTimeout(() => { if (window.emberSettingsJump) window.emberSettingsJump(name); }, 60); }
 
   /* ---------- site check panel extras ---------- */
   const _sp = secPanel;

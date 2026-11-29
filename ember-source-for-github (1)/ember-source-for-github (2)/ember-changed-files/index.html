@@ -448,13 +448,13 @@ function secState(t) {
   const e = t.error, c = t.cert, https = u.protocol === 'https:';
   if (e && (e.code === 'adult' || e.code === 'scam' || e.code === 'risk' || e.code === 'insecure')) return null; // blocked before connecting: nothing to grade yet
   // red: failed certificate, listed threat, or a warning that was clicked through
-  if (e && (isCertCode(e.code) || e.code === 'threat')) return { l: 'bad', title: 'Not safe', why: e.code === 'threat' ? 'This site is on a list of dangerous sites.' : 'Ember couldn’t confirm this site is who it says it is.' };
-  if (t.overrode && t.overrode === u.hostname && !(t.overrodeKind === 'cert' && c && !c.bad)) return { l: 'bad', title: 'Not safe', why: 'You went past a warning for this site, so anything you type here could be seen by others.' };
-  if (https && c && c.bad) return { l: 'bad', title: 'Not safe', why: 'This site could not prove who it is, so anything you type here could be seen by others.' };
+  if (e && (isCertCode(e.code) || e.code === 'threat')) return { l: 'bad', short: 'Not safe', title: 'Not safe', why: e.code === 'threat' ? 'This site is on a list of dangerous sites.' : 'Ember couldn’t confirm this site is who it says it is.' };
+  if (t.overrode && t.overrode === u.hostname && !(t.overrodeKind === 'cert' && c && !c.bad)) return { l: 'bad', short: 'Not safe', title: 'Not safe', why: 'You went past a warning for this site, so anything you type here could be seen by others.' };
+  if (https && c && c.bad) return { l: 'bad', short: 'Not safe', title: 'Not safe', why: 'This site could not prove who it is, so anything you type here could be seen by others.' };
   // amber: nothing secure was established, or it's only partly secure
   if (e && !e.soft && !e.http) return { l: 'mid', title: 'Couldn’t check this site', why: 'Ember couldn’t reach this site, so it couldn’t check it.' };
-  if (!https) return { l: 'mid', title: 'Be careful here', why: 'This page isn’t private, so others on your network could see it. Don’t type passwords or personal details.' };
-  if (t.certPending) return { l: 'mid', title: 'Checking this site…', why: 'Ember is still checking this site.' };
+  if (!https) return { l: 'mid', short: 'Not private', title: 'Be careful here', why: 'This page isn’t private, so others on your network could see it. Don’t type passwords or personal details.' };
+  if (t.certPending) return { l: 'chk', title: 'Checking this site…', why: 'Ember is still checking this site.' };
   if (c && c.validExpiry && c.validExpiry * 1000 - Date.now() < 14 * 864e5) return { l: 'mid', title: 'Be careful here', why: 'Your connection is private, but this site’s security proof runs out soon. It’s probably fine.' };
   // green: https, certificate verified, nothing wrong. Lareon sites get their own badge, but only after the same checks.
   if (isL(t.url)) return { l: 'lareon', title: 'Lareon site', why: 'This is an official Lareon site and your connection is private.' };
@@ -470,7 +470,7 @@ function updateSec() {
   const st = secState(cur());
   const lt = $('#ltrust'); if (lt) lt.style.display = (st && st.l === 'lareon') ? 'flex' : 'none';
   if (!st) { b.style.display = 'none'; return; }
-  b.style.display = 'flex'; b.className = 'sec ' + st.l; b.innerHTML = secIcon(st.l); b.title = st.title + ' — click for details';
+  b.style.display = 'flex'; b.className = 'sec ' + st.l + (st.short ? ' lbl' : ''); b.innerHTML = secIcon(st.l) + (st.short ? '<span class="sec-l">' + esc(st.short) + '</span>' : ''); b.title = st.title + ' — click for details'; b.setAttribute('aria-label', st.title + '. Site security details');
 }
 async function secPanel(open) {
   const p = $('#secpanel'), t = cur(); if (!p || !t) return;

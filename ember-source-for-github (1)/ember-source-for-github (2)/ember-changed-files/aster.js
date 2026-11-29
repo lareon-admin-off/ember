@@ -362,6 +362,7 @@
   if (add) add.innerHTML = ico('<path d="M8 3v10M3 8h10"/>') + 'New tab';
   if (addp) addp.innerHTML = ico('<path d="M2.5 9.5h11M4 9.5 5.2 4h5.6L12 9.5"/><circle cx="5" cy="12" r="1.6"/><circle cx="11" cy="12" r="1.6"/>') + 'Private tab';
   if (lib) lib.innerHTML = ico('<path d="M3 2.5v11M6 2.5v11M9 3l3.5 10.2"/>') + 'Library';
+  const sset = q$('#sidesetbtn'); if (sset) sset.innerHTML = ico('<circle cx="8" cy="8" r="2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M3.6 12.4l1.1-1.1M11.3 4.7l1.1-1.1"/>') + 'Settings';
   const links = q$('#start .links');
   if (links) {
     const dots = { 'mail.lareon.org': '#ff8a3d', 'lareon.org': '#a35cf5', 'aster.lareon.org': '#ffc24a', 'cove.lareon.org': '#35d6c0', 'verse.lareon.org': '#ff7a6a' };

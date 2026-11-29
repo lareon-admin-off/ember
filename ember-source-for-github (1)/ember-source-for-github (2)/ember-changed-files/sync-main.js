@@ -9,7 +9,7 @@ module.exports = function ({ app, ipcMain, getWin }) {
     try {
       const j = JSON.parse(fs.readFileSync(file(), 'utf8')); let t = j.token;
       if (j.enc) { if (!safeStorage.isEncryptionAvailable()) return null; t = safeStorage.decryptString(Buffer.from(t, 'base64')); }
-      return t ? { token: t, email: j.email, username: j.username } : null;
+      return t ? { token: t, email: j.email, username: j.username, name: j.name || '' } : null;
     } catch (_) { return null; }
   }
   function save(o) {
@@ -53,18 +53,27 @@ module.exports = function ({ app, ipcMain, getWin }) {
     }, 2000);
     return { url: BASE + '/account?link=' + id, short };
   });
+  // Two-step sign-in: Lareon hands back a one-time ticket with the "needs a code" answer, and the code only counts with it.
+  let pending = null;
+  const cleanUser = (u) => String(u || '').trim().toLowerCase().replace(/@lareon\.org$/, '');
   ipcMain.handle('acct:login', async (_, u, p) => {
+    u = cleanUser(u); pending = null;
+    if (!u || !p) return { error: 'Enter your username and password.' };
     try {
-      const r = await api('/api/login', { method: 'POST', body: JSON.stringify({ username: String(u || ''), password: String(p || '') }) });
-      if (r.ok && r.d.requires2FA) return { needCode: true, contact: r.d.contact, username: String(u || '') };
+      const r = await api('/api/login', { method: 'POST', body: JSON.stringify({ username: u, password: String(p || '') }) });
+      if (r.ok && r.d.requires2FA) { pending = { username: u, ticket: String(r.d.ticket || '') }; return { needCode: true, contact: r.d.contact || '', app: !!r.d.app, username: u }; }
+      if (r.status === 429) return { error: 'Too many attempts. Wait a few minutes and try again.' };
       if (r.ok && r.d.token) return done(r);
       return { error: r.d.error === 'banned' ? 'This Lareon account has been suspended.' : (r.d.error || 'Could not sign in') };
     } catch (_) { return { error: 'Could not reach Lareon. Check your connection.' }; }
   });
   ipcMain.handle('acct:code', async (_, u, code) => {
+    if (!pending || pending.username !== cleanUser(u)) return { error: 'Your sign-in timed out. Enter your password again.', relogin: true };
     try {
-      const r = await api('/api/auth/2fa/verify', { method: 'POST', body: JSON.stringify({ username: String(u || ''), code: String(code || '') }) });
-      return r.ok && r.d.token ? done(r) : { error: r.d.error || 'That code did not work' };
+      const r = await api('/api/auth/2fa/verify', { method: 'POST', body: JSON.stringify({ username: pending.username, code: String(code || '').trim(), ticket: pending.ticket }) });
+      if (r.ok && r.d.token) { pending = null; return done(r); }
+      if (r.d && r.d.code === 'relogin') { pending = null; return { error: r.d.error || 'Your sign-in timed out. Enter your password again.', relogin: true }; }
+      return { error: (r.d && r.d.error) || 'That code did not work' };
     } catch (_) { return { error: 'Could not reach Lareon. Check your connection.' }; }
   });
   // Is this still a valid Lareon session? Signing out on lareon.org (or from another device) ends it, and Ember must notice.
