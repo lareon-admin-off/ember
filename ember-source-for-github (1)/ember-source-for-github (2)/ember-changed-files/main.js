@@ -2,6 +2,7 @@ const { app, BrowserWindow, shell, ipcMain, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { checkScam, checkRisk, isLocalHost, isRiskyFile } = require('./safety');
+const guard = require('./guard-main');
 
 const setup = require('./welcome'); // first-run setup wizard (gates the browser)
 let win;
@@ -190,6 +191,7 @@ function hookSecurity(ses) {
       const th = checkThreat(d.url); if (th && !threatAllow.has(akey(wcId, h))) return block('threat', th);
       const sc = isLareonHost(h) ? null : checkScam(d.url); if (sc && !scamAllow.has(akey(wcId, h))) return block('scam', sc);
       const rk = isLareonHost(h) ? null : checkRisk(d.url); if (rk && !scamAllow.has(akey(wcId, h))) return block('risk', rk);
+      const ag = isLareonHost(h) ? null : guard.blocked(d.url); if (ag && !scamAllow.has(akey(wcId, h))) return block('aster', ag); // Aster blocked this site before
       const ad = checkAdult(d.url); if (ad && !adultAllow.has(akey(wcId, h))) return block('adult', ad);
       if (/^http:/i.test(d.url) && !isLocalHost(h) && !httpAllow.has(akey(wcId, h))) {
         let u; try { u = new URL(d.url); } catch (_) { return cb({}); }
