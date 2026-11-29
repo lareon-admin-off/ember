@@ -461,7 +461,7 @@ function secState(t) {
   return { l: 'ok', title: 'Safe connection', why: 'This site is who it says it is, and your connection to it is private.' };
 }
 function secIcon(l) {
-  if (l === 'lareon') return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.6" fill="currentColor"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/></svg>';
+  // Lareon sites use the same lock as every other level, just in pink
   const sh = l === 'mid' ? '<path d="M8 11V8a4 4 0 0 1 7.6-1.7"/>' : '<path d="M8 11V8a4 4 0 0 1 8 0v3"/>';
   return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5" fill="currentColor" fill-opacity=".18"/>' + sh + (l === 'bad' ? '<path d="M4 4l16 16"/>' : '') + '</svg>';
 }
