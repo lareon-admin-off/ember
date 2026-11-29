@@ -1,5 +1,6 @@
 {
   "2.0.2": [
+    "Aster now helps keep you safe. When a page shows warning signs, like a fake sign-in, a card or wallet form on an odd address, or a fake virus alert, Aster checks it in the background and blocks it or warns you. Sites it blocks are stopped before they load next time. Only suspicious pages are checked, never private tabs, and you can turn it off in Settings → Safety.",
     "Fixed: after “Sign in with Lareon”, your account sometimes never showed up in the sidebar. Ember now talks to Lareon the same way the Lareon app does, and if signing in can’t finish it tells you and opens the sign-in form instead of waiting forever.",
     "The lock beside the address has its colours back: green when a site is safe, pink for Lareon sites, amber with “Not private” on pages that aren’t encrypted, and red with “Not safe” when something is wrong.",
     "Real Lareon sites are easy to spot: a pink lock, and the address shows just the site name with lareon.org in bold. Click the address to see all of it.",

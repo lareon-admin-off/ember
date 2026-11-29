@@ -160,4 +160,34 @@ function checkRisk(url) {
   return null;
 }
 
-module.exports = { checkScam, checkScamHost, checkRisk, isLocalHost, isRiskyFile };
+// ---- helpers for the Aster site check (guard-main.js) ----
+// Big, well-known sites that Ember never sends to Aster.
+const KNOWN_GOOD = ['wikipedia.org', 'wikimedia.org', 'reddit.com', 'stackoverflow.com', 'stackexchange.com', 'duckduckgo.com', 'yahoo.com', 'bbc.co.uk', 'bbc.com', 'nytimes.com', 'cnn.com', 'theguardian.com', 'reuters.com', 'apnews.com', 'npr.org', 'pbs.org', 'weather.gov', 'nasa.gov', 'irs.gov', 'usa.gov', 'ssa.gov', 'gov.uk', 'canada.ca', 'archive.org', 'mozilla.org', 'w3.org', 'cloudflare.com', 'wordpress.com', 'medium.com', 'substack.com', 'tumblr.com', 'pinterest.com', 'quora.com', 'imdb.com', 'twitch.tv', 'tiktok.com', 'snapchat.com', 'walmart.com', 'target.com', 'bestbuy.com', 'costco.com', 'etsy.com', 'craigslist.org', 'zillow.com', 'booking.com', 'airbnb.com', 'expedia.com', 'tripadvisor.com', 'yelp.com', 'ups.com', 'dhl.com', 'stripe.com', 'shopify.com', 'squareup.com', 'cash.app', 'venmo.com', 'zelle.com', 'capitalone.com', 'discover.com', 'americanexpress.com', 'usbank.com', 'pnc.com', 'fidelity.com', 'schwab.com', 'vanguard.com', 'robinhood.com', 'kraken.com', 'cdc.gov', 'nih.gov', 'who.int', 'khanacademy.org', 'coursera.org', 'edx.org', 'duolingo.com', 'canva.com', 'figma.com', 'notion.so', 'slack.com', 'atlassian.com', 'gitlab.com', 'npmjs.com', 'pypi.org', 'python.org', 'nodejs.org', 'developer.mozilla.org', 'speedtest.net', 'weather.com', 'accuweather.com', 'espn.com', 'nba.com', 'nfl.com', 'fifa.com', 'twitchapps.com'];
+function isKnownGood(host) {
+  host = String(host || '').toLowerCase();
+  if (inDomains(host, ALLOW) || inDomains(host, KNOWN_GOOD)) return true;
+  if (/\.(gov|mil|edu)$/.test(host)) return true;
+  const { suffix, sld } = parts(host);
+  return BRANDS.some(b => isOfficial(b, host, sld, suffix));
+}
+// Brands a page talks about that don't own the address it's on ("PayPal" on a page at paypa1-help.top)
+function brandsOnPage(host, text) {
+  host = String(host || '').toLowerCase(); const low = ' ' + String(text || '').toLowerCase() + ' ';
+  const { suffix, sld } = parts(host);
+  return BRANDS.filter(b => !isOfficial(b, host, sld, suffix) && low.includes(' ' + b.display.toLowerCase().split(' (')[0])).map(b => b.display).slice(0, 6);
+}
+// Things about the address itself that make Ember look closer
+function hostFlags(host) {
+  host = String(host || '').toLowerCase(); const f = [];
+  const { suffix, sld, sub } = parts(host);
+  if (RISKY_SUFFIX.has(suffix)) f.push('cheap or often-abused ending .' + suffix);
+  if (host.includes('xn--')) f.push('uses foreign characters (punycode)');
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) f.push('a bare IP address');
+  if ((sld.match(/-/g) || []).length >= 2) f.push('many hyphens');
+  if ((sld.match(/\d/g) || []).length >= 3) f.push('many digits');
+  if (host.length > 30 || sub.length >= 3) f.push('very long address');
+  if (inDomains(host, HOSTING)) f.push('free website builder');
+  return f;
+}
+
+module.exports = { checkScam, checkScamHost, checkRisk, isLocalHost, isRiskyFile, isKnownGood, brandsOnPage, hostFlags };

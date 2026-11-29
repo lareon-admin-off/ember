@@ -446,7 +446,7 @@ function secState(t) {
   let u; try { u = new URL(t.url); } catch (_) { return null; }
   if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
   const e = t.error, c = t.cert, https = u.protocol === 'https:';
-  if (e && (e.code === 'adult' || e.code === 'scam' || e.code === 'risk' || e.code === 'insecure')) return null; // blocked before connecting: nothing to grade yet
+  if (e && (e.code === 'adult' || e.code === 'scam' || e.code === 'risk' || e.code === 'insecure' || e.code === 'aster')) return null; // blocked before connecting: nothing to grade yet
   // red: failed certificate, listed threat, or a warning that was clicked through
   if (e && (isCertCode(e.code) || e.code === 'threat')) return { l: 'bad', short: 'Not safe', title: 'Not safe', why: e.code === 'threat' ? 'This site is on a list of dangerous sites.' : 'Ember couldn’t confirm this site is who it says it is.' };
   if (t.overrode && t.overrode === u.hostname && !(t.overrodeKind === 'cert' && c && !c.bad)) return { l: 'bad', short: 'Not safe', title: 'Not safe', why: 'You went past a warning for this site, so anything you type here could be seen by others.' };
@@ -505,7 +505,7 @@ function showSecScreen(t, box) {
   const wcid = typeof t.error.wc === 'number' ? t.error.wc : wid(t);
   const th = t.error.code === 'threat' ? t.error.threat : null, url = t.error.url || t.url;
   let host = ''; try { host = new URL(url).hostname; } catch (_) {}
-  const k = String(t.error.code), soft = /^(scam|risk|insecure)$/.test(k) ? safetyText(k, t.error.info || {}, url) : null;
+  const k = String(t.error.code), soft = /^(scam|risk|insecure|aster)$/.test(k) ? safetyText(k, t.error.info || {}, url) : null;
   const ci = CERT_INFO[String(t.error.code)] || ['Certificate problem', 'Ember couldn’t verify this site’s security certificate.'];
   const phish = th && th.kind === 'phishing';
   const title = soft ? soft.title : th ? (phish ? 'This looks like a phishing site.' : 'This site is known to be dangerous.') : 'Ember can’t verify this site.';
@@ -565,12 +565,65 @@ const RISK_TXT = {
   tracker: ['IP LOGGER', 'Ember thinks this link can record your IP address and approximate location when it’s opened.']
 };
 // Wording for the lookalike, unsafe-site and not-private cases. They share the security screen above.
+// Aster's warnings: [title, what to do]
+const ASTER_TXT = {
+  phishing: [b => b ? 'This page is pretending to be ' + b + '.' : 'This page is trying to steal your sign-in.', 'Don’t type passwords, codes or card details here. Go to the real site yourself instead.'],
+  scam: ['This site looks like a scam.', 'Don’t send money or personal details to it.'],
+  fake_shop: ['This shop looks fake.', 'Orders here may never arrive, and your card details could be stolen.'],
+  tech_support: ['This is a fake warning.', 'Your computer is fine. Don’t call any number on this page and don’t install anything it offers.'],
+  crypto: ['This looks like a crypto scam.', 'Never type a wallet recovery phrase into a website, and don’t send crypto to “double” it.'],
+  malware: ['This site may harm your computer.', 'Don’t download or open anything from it.'],
+  fake_download: ['This download looks fake.', 'It may install something harmful. Get programs only from their makers’ own sites.'],
+  other: ['Aster thinks this site is unsafe.', 'Be careful with anything you type or download here.']
+};
+const guardSkip = new Set(); // "Proceed anyway" for this tab and site
+// After a page loads, Ember reads a few warning signs from it (on this device). Ember's main process decides whether
+// they are worth asking Aster about; most pages never leave the computer.
+const GUARD_JS = `(() => { try {
+  const low = (document.body && document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 8000), l = low.toLowerCase();
+  const pw = !!document.querySelector('input[type=password]');
+  const card = !!document.querySelector('input[autocomplete^="cc-"],input[name*="cardnumber" i],input[name*="card_number" i],input[id*="cardnumber" i],input[placeholder*="card number" i],input[name*="cvv" i],input[name*="cvc" i]');
+  const seed = /(seed|recovery|secret|backup) phrase|12[- ]word|24[- ]word|mnemonic/.test(l);
+  const to = [...document.querySelectorAll('form[action]')].map(f => { try { return new URL(f.action, location.href).hostname; } catch (e) { return ''; } }).filter(h => h && h !== location.hostname);
+  const W = ['verify your account', 'account has been suspended', 'account has been locked', 'account will be closed', 'unusual activity', 'unusual sign-in', 'confirm your identity', 'act now', 'within 24 hours', 'you have won', 'you\\'ve won', 'claim your', 'free gift', 'virus', 'infected', 'call now', 'call support', 'toll free', 'toll-free', 'do not close this', 'limited time offer', 'update your payment', 'payment failed', 'delivery fee', 'redelivery', 'double your', 'send btc', 'giveaway', 'airdrop', 'connect wallet', 'validate your wallet'];
+  const dl = [...document.querySelectorAll('a[href]')].map(a => a.href).filter(h => /\\.(exe|msi|dmg|pkg|apk|scr|bat|cmd|vbs|jar)(\\?|#|$)/i.test(h)).slice(0, 5);
+  return { title: (document.title || '').slice(0, 200), text: low.slice(0, 2500), signals: { pw, card, seed, formTo: to[0] || '', urgent: W.filter(w => l.includes(w)), dl } };
+} catch (e) { return null; } })()`;
+async function guardRun(t, w) {
+  if (!window.ember || !window.ember.guardCheck || t.priv || t.wv !== w || t.error) return;
+  let u; try { u = new URL(w.getURL()); } catch (_) { return; }
+  if (!/^https?:$/.test(u.protocol) || isL(u.href) || guardSkip.has(wid(t) + '|' + u.hostname)) return;
+  let info = null; try { info = await w.executeJavaScript(GUARD_JS, false); } catch (_) {}
+  if (!info) return;
+  const v = await window.ember.guardCheck({ url: u.href, title: info.title, text: info.text, signals: info.signals }).catch(() => null);
+  if (!v || t.wv !== w || t.error) return;
+  let now = ''; try { now = new URL(w.getURL()).hostname; } catch (_) {}
+  if (now !== u.hostname) return; // they already moved on
+  if (v.verdict === 'block') {
+    try { w.stop(); } catch (_) {}
+    t.error = { code: 'aster', info: v, url: u.href, wc: wid(t) };
+    showWebError(t); render();
+  } else if (v.verdict === 'warn') {
+    const K = ASTER_TXT[v.kind] || ASTER_TXT.other;
+    sbarPush({ key: 'aster|' + u.hostname, text: 'Aster: ' + (typeof K[0] === 'function' ? K[0](v.brand) : K[0]).replace(/\.$/, ''), sub: v.reason || K[1], buttons: [
+      { label: 'Leave this site', primary: true, fn: () => { if (w.canGoBack()) w.goBack(); else leaveToStart(t, $('#webError')); } },
+      { label: 'Stay', fn: () => { guardSkip.add(wid(t) + '|' + u.hostname); } }] });
+  }
+}
 function safetyText(k, s, url) {
   const ask = n => (h, id) => window.ember && window.ember[n] ? window.ember[n](h, id) : 0;
   if (k === 'insecure') return { title: 'This connection isn’t private.', desc: 'Ember couldn’t find a secure version of this site. Anything you send or receive, such as passwords or card details, could be seen or changed by someone else.', adv: 'Ember upgrades http addresses to https automatically when a site supports it. This one didn’t respond on https.', code: 'NOT ENCRYPTED · plain http', allow: ask('httpAllow'),
     extra: s.canUpgrade === false ? null : ['Try the secure version', t => { let u; try { u = new URL(url); u.protocol = 'https:'; } catch (_) { return; } loadSafe(t, u.href); render(); }] };
   if (k === 'scam') { const b = s.brand, chars = s.reason === 'chars' && !b;
     return { title: chars ? 'This address may be pretending to be another site.' : 'This site may be pretending to be ' + (b || 'another site') + '.', desc: chars ? 'Ember thinks this address uses lookalike characters to imitate another site. Sites like this are used to steal passwords and personal details.' : 'Ember thinks this address is trying to look like ' + (b || 'another site') + '. Sites like this copy trusted ones to steal passwords and personal details.', adv: 'Ember compares every address with the real sites of commonly copied brands, on your device, before anything loads.', code: 'LOOKALIKE · ' + (b || 'CHARACTERS').toUpperCase() + ' · matched by the address', allow: ask('scamAllow'), extra: s.home ? ['Go to the real ' + b, t => openUrl(s.home, t)] : null }; }
+  if (k === 'aster') {
+    const b = s.brand, K = ASTER_TXT[s.kind] || ASTER_TXT.other;
+    return { title: typeof K[0] === 'function' ? K[0](b) : K[0], desc: (s.reason ? s.reason + ' ' : '') + K[1],
+      adv: 'Aster, Lareon’s assistant, checked this page because Ember spotted warning signs on it' + (s.remembered ? ' on an earlier visit' : '') + '. Only suspicious pages are checked, never private tabs, and Lareon keeps the verdict for the site, not who visited. You can turn this off in Settings → Safety.',
+      code: 'ASTER · ' + String(s.kind || 'other').toUpperCase().replace('_', ' ') + ' · checked by Aster',
+      allow: (h, id) => { guardSkip.add(id + '|' + h); return window.ember && window.ember.scamAllow ? window.ember.scamAllow(h, id) : 0; },
+      extra: ['This site is fine, tell Lareon', async t => { let h = ''; try { h = new URL(url).hostname; } catch (_) {} guardSkip.add(wid(t) + '|' + h); try { await window.ember.guardWrong(url); await window.ember.scamAllow(h, wid(t)); } catch (_) {} toast('Thanks. Aster will look at this site again.'); loadSafe(t, url); render(); }] };
+  }
   const r = RISK_TXT[s.cat] || RISK_TXT.freebies;
   return { title: 'This site looks unsafe.', desc: r[1], adv: 'Ember checks every address for the warning signs of scams and unsafe downloads, on your device, before anything loads.', code: 'UNSAFE · ' + r[0] + ' · matched by the address', allow: ask('scamAllow'), extra: null };
 }
@@ -609,7 +662,7 @@ function mkWv(t) {
     // a one-off network hiccup (timeout, reset connection): quietly try again before showing an error
     if (TRANSIENT.has(e.errorCode) && (t.retryN || 0) < 2 && /^https?:/i.test(e.validatedURL || '')) { t.retryN = (t.retryN || 0) + 1; clearTimeout(t.loadTimer); const ru = e.validatedURL, n0 = t.retryN; setTimeout(() => { if (t.wv && tabs.includes(t) && !t.error) loadSafe(t, ru); }, 1200 * n0); return; }
     clearTimeout(t.loadTimer);
-    if (t.error && /^(adult|threat|scam|risk|insecure)$/.test(t.error.code)) { try { if (new URL(t.error.url).hostname === new URL(e.validatedURL).hostname) { showWebError(t); return; } } catch (_) {} }
+    if (t.error && /^(adult|threat|scam|risk|insecure|aster)$/.test(t.error.code)) { try { if (new URL(t.error.url).hostname === new URL(e.validatedURL).hostname) { showWebError(t); return; } } catch (_) {} }
     if (e.errorCode === -20 && window.ember && window.ember.threatCheck) {
       const fu = e.validatedURL || t.url;
       window.ember.threatCheck(fu).then(async th => {
@@ -627,7 +680,7 @@ function mkWv(t) {
     render();
   });
   w.addEventListener('did-start-loading', () => { t.loading = true; if (t.id === active) loadBar(true); });
-  w.addEventListener('did-finish-load', () => { t.retryN = 0; });
+  w.addEventListener('did-finish-load', () => { t.retryN = 0; clearTimeout(t.guardT); t.guardT = setTimeout(() => guardRun(t, w), 900); });
   w.addEventListener('did-stop-loading', () => { t.loading = false; if (t.id === active) loadBar(false); });
   w.addEventListener('page-favicon-updated', e => { t.fav = (e.favicons || [])[0] || ''; render(); });
   w.addEventListener('page-title-updated', e => { t.title = e.title; render(); });
@@ -725,7 +778,7 @@ function showWebError(t) {
   if (t.wv) t.wv.style.display='none';
   box.classList.remove('bad');
   if (t.error.code === 'adult' || (t.error.code === 'risk' && ADULT18[(t.error.info || {}).cat])) { showAdultScreen(t, box); return; }
-  if (/^(scam|risk|insecure)$/.test(t.error.code) || isCertCode(t.error.code) || t.error.code === 'threat') { showSecScreen(t, box); return; }
+  if (/^(scam|risk|insecure|aster)$/.test(t.error.code) || isCertCode(t.error.code) || t.error.code === 'threat') { showSecScreen(t, box); return; }
   if (Number(t.error.code) === -20) { showFocusScreen(t, box); return; }
   const [baseTitle,baseDesc,detail]=errorInfo(t.error.code, t.error);
   const lareon=isL(t.url);

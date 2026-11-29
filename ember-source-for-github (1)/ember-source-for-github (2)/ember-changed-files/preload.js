@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld('ember', {
   acctCode: (u, c) => ipcRenderer.invoke('acct:code', u, c),
   acctLogout: () => ipcRenderer.invoke('acct:logout'), acctOpen: () => ipcRenderer.invoke('acct:open'), acctLink: () => ipcRenderer.invoke('acct:link'), onAcctLinked: cb => ipcRenderer.on('acct:linked', (_, d) => cb(d)), onAcctViewing: cb => ipcRenderer.on('acct:viewing', (_, d) => cb(d)), onAcctLinkFail: cb => ipcRenderer.on('acct:linkfail', (_, d) => cb(d)),
   acctCheck: () => ipcRenderer.invoke('acct:check'),
+  guardCheck: p => ipcRenderer.invoke('guard:check', p), guardWrong: u => ipcRenderer.invoke('guard:wrong', u), guardGet: () => ipcRenderer.invoke('guard:get'), guardSet: on => ipcRenderer.invoke('guard:set', on),
   emDevice: () => ipcRenderer.invoke('em:device'),
   emCall: (m, p, b) => ipcRenderer.invoke('em:call', m, p, b),
   emAster: o => ipcRenderer.invoke('em:aster', o),
