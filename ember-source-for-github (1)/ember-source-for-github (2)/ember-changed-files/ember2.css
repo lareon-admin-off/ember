@@ -24,9 +24,9 @@ body.dock-hidden #stage,#side[hidden]+#main #stage{margin-left:8px}
 .tab i{opacity:0;width:20px;height:20px;display:grid;place-items:center;padding:0;border-radius:6px;transition:opacity .12s}
 .tab:hover i,.tab.on i{opacity:1}
 .tab .tfav{width:16px;height:16px;flex:none;border-radius:5px;display:grid;place-items:center;font:600 9px var(--sans);color:#13111b}
-#add,#addp,#libbtn{display:flex;align-items:center;gap:9px;height:32px;padding:0 10px;border-radius:9px;color:var(--muted);font-size:13px}
-#add svg,#addp svg,#libbtn svg{flex:none;opacity:.85}
-#add:hover,#addp:hover,#libbtn:hover{background:rgba(255,255,255,.04);color:var(--text)}
+#add,#addp,#libbtn,#sidesetbtn{display:flex;align-items:center;gap:9px;height:32px;padding:0 10px;border-radius:9px;color:var(--muted);font-size:13px}
+#add svg,#addp svg,#libbtn svg,#sidesetbtn svg{flex:none;opacity:.85}
+#add:hover,#addp:hover,#libbtn:hover,#sidesetbtn:hover{background:rgba(255,255,255,.04);color:var(--text)}
 #signin{border-radius:10px!important;background:var(--surface)!important;border:1px solid var(--border)!important;box-shadow:none!important;font-weight:500}
 #signin:hover{background:var(--surface2)!important}
 #side .foot{border-top:0!important;font:500 10px var(--mono);letter-spacing:.3px;color:var(--faint);padding-top:8px}
@@ -422,3 +422,32 @@ body.dock-hidden #stage,#side[hidden]+#main #stage{margin-left:8px}
 .s2k{font:500 11px var(--mono);color:#cfcadc;border:1px solid var(--border);border-radius:6px;padding:3px 8px;background:var(--bg);white-space:nowrap}
 .s2-brand b{color:var(--accent)}
 .s2 textarea{width:100%!important;min-height:64px;padding:8px 10px!important;margin:4px 0 8px}
+
+/* site security lock: real colours (2.0 styling had turned every state grey) */
+#top #sec{width:auto!important;min-width:30px;padding:0 7px!important;gap:5px;border-radius:999px!important;border:1px solid transparent!important;transition:background .15s,color .15s,border-color .15s}
+#top #sec svg{flex:none}
+#top #sec .sec-l{font:600 11.5px/1 var(--sans);letter-spacing:-.1px;white-space:nowrap}
+#top #sec.ok{color:#3ddc84!important;background:rgba(61,220,132,.12)!important;border-color:rgba(61,220,132,.28)!important}
+#top #sec.lareon{color:#ff8a3d!important;background:rgba(255,138,61,.12)!important;border-color:rgba(255,138,61,.3)!important}
+#top #sec.mid{color:#ffb347!important;background:rgba(255,179,71,.13)!important;border-color:rgba(255,179,71,.34)!important}
+#top #sec.bad{color:#ff5d73!important;background:rgba(255,93,115,.16)!important;border-color:rgba(255,93,115,.45)!important}
+#top #sec.chk{color:var(--muted)!important;background:rgba(255,255,255,.05)!important}
+#top #sec.lbl{padding:0 10px 0 8px!important}
+#top #sec:hover{filter:brightness(1.15)}
+.sp-head.chk{color:var(--muted)}
+
+/* Settings is one click away: gear in the toolbar, a Settings row in the sidebar, and search inside Settings */
+#setbtn{width:30px;height:30px;border-radius:8px!important;color:var(--muted)!important;display:grid;place-items:center;transition:background .12s,color .12s;background:none!important;border:0!important;-webkit-app-region:no-drag;cursor:pointer}
+#setbtn:hover{background:rgba(255,255,255,.05)!important;color:var(--text)!important}
+#sidesetbtn{width:100%;background:none;border:0;cursor:pointer;-webkit-app-region:no-drag;text-align:left}
+.s2-find{-webkit-app-region:no-drag;display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:0 10px;height:34px;border-radius:10px;background:var(--surface2,rgba(255,255,255,.05));border:1px solid var(--border);color:var(--muted)}
+.s2-find:focus-within{border-color:var(--accent);color:var(--text)}
+.s2-find input{flex:1;min-width:0;height:100%;background:none;border:0;outline:0;color:var(--text);font:500 13px var(--sans)}
+.s2-find input::-webkit-search-cancel-button{filter:invert(.7)}
+.s2-none{color:var(--muted);font-size:13px;padding:20px 4px}
+/* the 2.0 Settings page moves rows out of .card1, so its text boxes had lost their style (plain white boxes) */
+.s2 .card2 textarea,.s2 .card2 input[type=text],.s2 .card2 input[type=password],.s2 .card2 input[type=email],.s2 .card2 input[type=url],.s2 .card2 input:not([type]){width:100%;box-sizing:border-box;height:38px;padding:8px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:13.5px var(--sans);outline:none;transition:border-color .15s,box-shadow .15s}
+.s2 .card2 textarea{height:auto}
+.s2 .card2 input:focus,.s2 .card2 textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
+.s2 .card2 input::placeholder,.s2 .card2 textarea::placeholder{color:var(--muted)}
+.s2 .card2 #acCode{font:600 20px/1 var(--mono,ui-monospace);letter-spacing:6px;text-align:center;height:46px}

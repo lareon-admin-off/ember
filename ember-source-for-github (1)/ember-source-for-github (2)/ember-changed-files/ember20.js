@@ -307,11 +307,11 @@
       row2('Quick ask', 'Start anything in the address bar with ? and Aster answers it', '<kbd class="s2k">?</kbd>') +
       row2('Privacy', 'Aster reads a page only when you ask. Private tabs never get answers.', '');
   }
-  let s2scroll = 0, s2built = 0;
+  let s2scroll = 0, s2built = 0, s2q = '';
   function buildSettings() {
     const card = setOv.querySelector(':scope > .card1'); if (!card) return;
     const page = document.createElement('div'); page.className = 's2' + (s2built++ ? ' again' : '');
-    page.innerHTML = '<nav class="s2-nav"><div class="s2-brand"><img src="assets/mark.svg" alt=""><span>ember<b>.</b></span></div><div class="s2-links"></div><div class="s2-ver"></div></nav>' +
+    page.innerHTML = '<nav class="s2-nav"><div class="s2-brand"><img src="assets/mark.svg" alt=""><span>ember<b>.</b></span></div><label class="s2-find"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><input type="search" placeholder="Search settings" aria-label="Search settings" spellcheck="false"></label><div class="s2-links"></div><div class="s2-ver"></div></nav>' +
       '<main class="s2-main"><div class="s2-wrap"><div class="s2-hd"><h1>Settings</h1></div><div class="s2-body"></div></div></main>';
     const body = page.querySelector('.s2-body'), hd = page.querySelector('.s2-hd');
     const done = card.querySelector('#setX'); if (done) { done.className = 'btn1 pri'; hd.append(done); }
@@ -345,8 +345,29 @@
     [['s2scene', 'scene', '#h3scene'], ['s2tiles', 'tiles', '#h3tiles'], ['s2clock', 'clock', '#h3clock']].forEach(([id, key, cb]) => flip(id, v => { save(key, v); const c = home.querySelector(cb); c.checked = v; home.classList.toggle(key + '-on', v); }));
     flip('s2auto', v => { try { localStorage.setItem('ax.auto', v ? 'on' : 'off'); } catch (_) {} });
     const nw = page.querySelector('#s2new'); if (nw) nw.onclick = () => { setOv.classList.remove('show'); showRelease(true); };
+    // search: keep only the settings that match, and their sections
+    const fi = page.querySelector('.s2-find input');
+    const filter = () => {
+      const q = s2q.trim().toLowerCase(); let any = false;
+      groups.forEach(([title, el], i) => {
+        const tHit = !q || title.toLowerCase().includes(q); let hit = tHit;
+        el.querySelectorAll('.card2 > *').forEach(r => { const ok = tHit || r.textContent.toLowerCase().includes(q); r.style.display = ok ? '' : 'none'; if (ok) hit = true; });
+        el.style.display = hit ? '' : 'none'; links.children[i].style.display = hit ? '' : 'none'; if (hit) any = true;
+      });
+      let none = body.querySelector('.s2-none'); if (!none) { none = document.createElement('p'); none.className = 's2-none'; body.append(none); }
+      none.textContent = any ? '' : 'No settings match “' + s2q.trim() + '”.'; none.style.display = any ? 'none' : '';
+    };
+    fi.value = s2q; fi.oninput = () => { s2q = fi.value; main.scrollTop = 0; filter(); };
+    fi.onkeydown = e => { if (e.key === 'Escape' && fi.value) { e.stopPropagation(); fi.value = ''; s2q = ''; filter(); } };
+    if (s2q) filter();
+    if (!s2built || s2built === 1) setTimeout(() => { if (document.activeElement === document.body || !document.activeElement) fi.focus(); }, 80);
   }
+  // open Settings at one section (used by "Passwords" in the menu and ember://passwords)
+  window.emberSettingsJump = name => {
+    const b = [...document.querySelectorAll('.s2-links button')].find(x => x.textContent.trim() === name);
+    if (b) b.click();
+  };
   if (setOv) new MutationObserver(() => { if (setOv.querySelector(':scope > .card1')) buildSettings(); }).observe(setOv, { childList: true });
-  if (setOv) new MutationObserver(() => { const on = setOv.classList.contains('show'); if (on === setOv.classList.contains('s2-on')) return; if (on) setOv.classList.add('s2-on'); else { setOv.classList.remove('s2-on'); s2scroll = 0; s2built = 0; } }).observe(setOv, { attributes: true, attributeFilter: ['class'] });
+  if (setOv) new MutationObserver(() => { const on = setOv.classList.contains('show'); if (on === setOv.classList.contains('s2-on')) return; if (on) setOv.classList.add('s2-on'); else { setOv.classList.remove('s2-on'); s2scroll = 0; s2built = 0; s2q = ''; } }).observe(setOv, { attributes: true, attributeFilter: ['class'] });
   setTimeout(() => showRelease(false), 350);
 })();

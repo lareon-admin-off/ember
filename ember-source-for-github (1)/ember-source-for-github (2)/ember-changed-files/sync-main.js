@@ -1,7 +1,9 @@
 // Lareon account sign-in and sync for Ember. Runs in the main process so the session token never reaches web pages.
 const fs = require('fs'), path = require('path');
 module.exports = function ({ app, ipcMain, getWin }) {
-  const { safeStorage } = require('electron');
+  const { safeStorage, net } = require('electron');
+  // Electron's own network stack, like Chrome (the Lareon desktop app does the same). Node's fetch can be stopped by Cloudflare's bot checks.
+  const xfetch = (u, o) => (net && typeof net.fetch === 'function' ? net.fetch(u, o) : fetch(u, o));
   const BASE = process.env.LAREON_BASE || 'https://lareon.org';
   const file = () => path.join(app.getPath('userData'), 'lareon-account.json');
   const device = () => 'Ember on ' + ({ darwin: 'macOS', win32: 'Windows', linux: 'Linux' }[process.platform] || process.platform);
@@ -9,7 +11,7 @@ module.exports = function ({ app, ipcMain, getWin }) {
     try {
       const j = JSON.parse(fs.readFileSync(file(), 'utf8')); let t = j.token;
       if (j.enc) { if (!safeStorage.isEncryptionAvailable()) return null; t = safeStorage.decryptString(Buffer.from(t, 'base64')); }
-      return t ? { token: t, email: j.email, username: j.username } : null;
+      return t ? { token: t, email: j.email, username: j.username, name: j.name || '' } : null;
     } catch (_) { return null; }
   }
   function save(o) {
@@ -19,7 +21,7 @@ module.exports = function ({ app, ipcMain, getWin }) {
   }
   const drop = () => { try { fs.unlinkSync(file()); } catch (_) {} };
   async function api(p, opt, tok) {
-    const r = await fetch(BASE + p, Object.assign({}, opt, { headers: Object.assign({ 'content-type': 'application/json', 'user-agent': 'Ember/' + app.getVersion() + ' (' + device() + ')' }, tok ? { authorization: 'Bearer ' + tok } : {}) }));
+    const r = await xfetch(BASE + p, Object.assign({}, opt, { headers: Object.assign({ 'content-type': 'application/json', 'user-agent': 'Ember/' + app.getVersion() + ' (' + device() + ')' }, tok ? { authorization: 'Bearer ' + tok } : {}) }));
     let d = {}; try { d = await r.json(); } catch (_) {}
     return { ok: r.ok, status: r.status, d };
   }
@@ -35,14 +37,17 @@ module.exports = function ({ app, ipcMain, getWin }) {
   let linkTimer = null;
   ipcMain.handle('acct:link', async () => {
     if (linkTimer) { clearInterval(linkTimer); linkTimer = null; }
-    let st; try { st = await api('/api/auth/link/start', { method: 'POST', body: '{}' }); } catch (_) { return { url: BASE + '/account' }; }
-    if (!st.ok || !st.d.id) return { url: BASE + '/account' };
-    const { id, secret, short } = st.d; const until = Date.now() + 10 * 60000; let viewed = false;
+    let st; try { st = await api('/api/auth/link/start', { method: 'POST', body: '{}' }); } catch (_) { return { error: 'offline' }; }
+    if (!st.ok || !st.d.id) return { error: st.status === 429 ? 'busy' : 'failed', status: st.status };
+    const { id, secret, short } = st.d; const until = Date.now() + 10 * 60000; let viewed = false, bad = 0;
+    const fail = (why) => { clearInterval(linkTimer); linkTimer = null; const w = getWin && getWin(); if (w && !w.isDestroyed()) w.webContents.send('acct:linkfail', { why }); };
     linkTimer = setInterval(async () => {
-      if (Date.now() > until) { clearInterval(linkTimer); linkTimer = null; return; }
+      if (Date.now() > until) return fail('expired');
       try {
         const r = await api('/api/auth/link/poll', { method: 'POST', body: JSON.stringify({ id, secret }) });
-        if (r.status === 410) { clearInterval(linkTimer); linkTimer = null; return; }
+        if (r.status === 410) return fail('expired');
+        if (!r.ok) { if (++bad >= 8) fail('failed'); return; }
+        bad = 0;
         if (r.ok && r.d.pending && r.d.viewing && !viewed) { viewed = true; const w0 = getWin && getWin(); if (w0 && !w0.isDestroyed()) w0.webContents.send('acct:viewing', {}); }
         if (r.ok && r.d.token) {
           clearInterval(linkTimer); linkTimer = null;
@@ -53,18 +58,27 @@ module.exports = function ({ app, ipcMain, getWin }) {
     }, 2000);
     return { url: BASE + '/account?link=' + id, short };
   });
+  // Two-step sign-in: Lareon hands back a one-time ticket with the "needs a code" answer, and the code only counts with it.
+  let pending = null;
+  const cleanUser = (u) => String(u || '').trim().toLowerCase().replace(/@lareon\.org$/, '');
   ipcMain.handle('acct:login', async (_, u, p) => {
+    u = cleanUser(u); pending = null;
+    if (!u || !p) return { error: 'Enter your username and password.' };
     try {
-      const r = await api('/api/login', { method: 'POST', body: JSON.stringify({ username: String(u || ''), password: String(p || '') }) });
-      if (r.ok && r.d.requires2FA) return { needCode: true, contact: r.d.contact, username: String(u || '') };
+      const r = await api('/api/login', { method: 'POST', body: JSON.stringify({ username: u, password: String(p || '') }) });
+      if (r.ok && r.d.requires2FA) { pending = { username: u, ticket: String(r.d.ticket || '') }; return { needCode: true, contact: r.d.contact || '', app: !!r.d.app, username: u }; }
+      if (r.status === 429) return { error: 'Too many attempts. Wait a few minutes and try again.' };
       if (r.ok && r.d.token) return done(r);
       return { error: r.d.error === 'banned' ? 'This Lareon account has been suspended.' : (r.d.error || 'Could not sign in') };
     } catch (_) { return { error: 'Could not reach Lareon. Check your connection.' }; }
   });
   ipcMain.handle('acct:code', async (_, u, code) => {
+    if (!pending || pending.username !== cleanUser(u)) return { error: 'Your sign-in timed out. Enter your password again.', relogin: true };
     try {
-      const r = await api('/api/auth/2fa/verify', { method: 'POST', body: JSON.stringify({ username: String(u || ''), code: String(code || '') }) });
-      return r.ok && r.d.token ? done(r) : { error: r.d.error || 'That code did not work' };
+      const r = await api('/api/auth/2fa/verify', { method: 'POST', body: JSON.stringify({ username: pending.username, code: String(code || '').trim(), ticket: pending.ticket }) });
+      if (r.ok && r.d.token) { pending = null; return done(r); }
+      if (r.d && r.d.code === 'relogin') { pending = null; return { error: r.d.error || 'Your sign-in timed out. Enter your password again.', relogin: true }; }
+      return { error: (r.d && r.d.error) || 'That code did not work' };
     } catch (_) { return { error: 'Could not reach Lareon. Check your connection.' }; }
   });
   // Is this still a valid Lareon session? Signing out on lareon.org (or from another device) ends it, and Ember must notice.
