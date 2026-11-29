@@ -1,7 +1,9 @@
 // Lareon account sign-in and sync for Ember. Runs in the main process so the session token never reaches web pages.
 const fs = require('fs'), path = require('path');
 module.exports = function ({ app, ipcMain, getWin }) {
-  const { safeStorage } = require('electron');
+  const { safeStorage, net } = require('electron');
+  // Electron's own network stack, like Chrome (the Lareon desktop app does the same). Node's fetch can be stopped by Cloudflare's bot checks.
+  const xfetch = (u, o) => (net && typeof net.fetch === 'function' ? net.fetch(u, o) : fetch(u, o));
   const BASE = process.env.LAREON_BASE || 'https://lareon.org';
   const file = () => path.join(app.getPath('userData'), 'lareon-account.json');
   const device = () => 'Ember on ' + ({ darwin: 'macOS', win32: 'Windows', linux: 'Linux' }[process.platform] || process.platform);
@@ -19,7 +21,7 @@ module.exports = function ({ app, ipcMain, getWin }) {
   }
   const drop = () => { try { fs.unlinkSync(file()); } catch (_) {} };
   async function api(p, opt, tok) {
-    const r = await fetch(BASE + p, Object.assign({}, opt, { headers: Object.assign({ 'content-type': 'application/json', 'user-agent': 'Ember/' + app.getVersion() + ' (' + device() + ')' }, tok ? { authorization: 'Bearer ' + tok } : {}) }));
+    const r = await xfetch(BASE + p, Object.assign({}, opt, { headers: Object.assign({ 'content-type': 'application/json', 'user-agent': 'Ember/' + app.getVersion() + ' (' + device() + ')' }, tok ? { authorization: 'Bearer ' + tok } : {}) }));
     let d = {}; try { d = await r.json(); } catch (_) {}
     return { ok: r.ok, status: r.status, d };
   }
@@ -35,14 +37,17 @@ module.exports = function ({ app, ipcMain, getWin }) {
   let linkTimer = null;
   ipcMain.handle('acct:link', async () => {
     if (linkTimer) { clearInterval(linkTimer); linkTimer = null; }
-    let st; try { st = await api('/api/auth/link/start', { method: 'POST', body: '{}' }); } catch (_) { return { url: BASE + '/account' }; }
-    if (!st.ok || !st.d.id) return { url: BASE + '/account' };
-    const { id, secret, short } = st.d; const until = Date.now() + 10 * 60000; let viewed = false;
+    let st; try { st = await api('/api/auth/link/start', { method: 'POST', body: '{}' }); } catch (_) { return { error: 'offline' }; }
+    if (!st.ok || !st.d.id) return { error: st.status === 429 ? 'busy' : 'failed', status: st.status };
+    const { id, secret, short } = st.d; const until = Date.now() + 10 * 60000; let viewed = false, bad = 0;
+    const fail = (why) => { clearInterval(linkTimer); linkTimer = null; const w = getWin && getWin(); if (w && !w.isDestroyed()) w.webContents.send('acct:linkfail', { why }); };
     linkTimer = setInterval(async () => {
-      if (Date.now() > until) { clearInterval(linkTimer); linkTimer = null; return; }
+      if (Date.now() > until) return fail('expired');
       try {
         const r = await api('/api/auth/link/poll', { method: 'POST', body: JSON.stringify({ id, secret }) });
-        if (r.status === 410) { clearInterval(linkTimer); linkTimer = null; return; }
+        if (r.status === 410) return fail('expired');
+        if (!r.ok) { if (++bad >= 8) fail('failed'); return; }
+        bad = 0;
         if (r.ok && r.d.pending && r.d.viewing && !viewed) { viewed = true; const w0 = getWin && getWin(); if (w0 && !w0.isDestroyed()) w0.webContents.send('acct:viewing', {}); }
         if (r.ok && r.d.token) {
           clearInterval(linkTimer); linkTimer = null;

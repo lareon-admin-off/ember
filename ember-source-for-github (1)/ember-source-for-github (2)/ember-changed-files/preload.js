@@ -32,7 +32,7 @@ contextBridge.exposeInMainWorld('ember', {
   acctState: () => ipcRenderer.invoke('acct:state'),
   acctLogin: (u, p) => ipcRenderer.invoke('acct:login', u, p),
   acctCode: (u, c) => ipcRenderer.invoke('acct:code', u, c),
-  acctLogout: () => ipcRenderer.invoke('acct:logout'), acctOpen: () => ipcRenderer.invoke('acct:open'), acctLink: () => ipcRenderer.invoke('acct:link'), onAcctLinked: cb => ipcRenderer.on('acct:linked', (_, d) => cb(d)), onAcctViewing: cb => ipcRenderer.on('acct:viewing', (_, d) => cb(d)),
+  acctLogout: () => ipcRenderer.invoke('acct:logout'), acctOpen: () => ipcRenderer.invoke('acct:open'), acctLink: () => ipcRenderer.invoke('acct:link'), onAcctLinked: cb => ipcRenderer.on('acct:linked', (_, d) => cb(d)), onAcctViewing: cb => ipcRenderer.on('acct:viewing', (_, d) => cb(d)), onAcctLinkFail: cb => ipcRenderer.on('acct:linkfail', (_, d) => cb(d)),
   acctCheck: () => ipcRenderer.invoke('acct:check'),
   emDevice: () => ipcRenderer.invoke('em:device'),
   emCall: (m, p, b) => ipcRenderer.invoke('em:call', m, p, b),

@@ -544,7 +544,14 @@
   window.emberAccountClick = async (go) => {
     if (!acct.signedIn) {
       let r = null; try { r = E.acctLink && await E.acctLink(); } catch (_) {}
-      newTab((r && r.url) || 'https://lareon.org/account');
+      if (!r || !r.url) {
+        // Couldn't start "Sign in with Lareon": say so, and offer the sign-in form in Settings instead of a page that can't finish it.
+        acct.pending = null; acct.stage = 'form';
+        acct.msg = r && r.error === 'offline' ? 'Ember couldn’t reach Lareon. Check your connection, or sign in here.' : r && r.error === 'busy' ? 'Too many sign-in attempts. Wait a few minutes, or sign in here.' : 'Sign in with Lareon couldn’t start' + (r && r.status ? ' (error ' + r.status + ')' : '') + '. Sign in here instead.';
+        paintSignin(); await openSettings(); setTimeout(() => { if (window.emberSettingsJump) window.emberSettingsJump('Lareon account'); const u = document.getElementById('acU'); if (u) u.focus(); }, 80);
+        return;
+      }
+      newTab(r.url);
       if (r && r.short) { acct.pending = { short: r.short, until: Date.now() + 600000, show: false }; paintSignin(); setTimeout(() => { if (acct.pending && !acct.pending.show) { acct.pending.show = true; paintSignin(); } }, 45000); setTimeout(paintSignin, 600500); }
       return;
     }
@@ -554,6 +561,7 @@
     newTab(url);
   };
   try { E.onAcctLinked && E.onAcctLinked(d => { acct.pending = null; acct.signedIn = true; acct.email = d.email || ''; acct.name = d.name || ''; acct.msg = ''; paintSignin(); toast('Signed in as ' + (d.name || d.email)); drawSettings(); doSync(false); }); } catch (_) {}
+  try { E.onAcctLinkFail && E.onAcctLinkFail(d => { if (!acct.pending || acct.signedIn) return; acct.pending = null; paintSignin(); toast(d && d.why === 'expired' ? 'The sign-in link ran out. Click Sign in with Lareon to try again.' : 'Ember couldn’t finish signing in. Try again, or sign in from Settings.'); }); } catch (_) {}
   try { E.onAcctViewing && E.onAcctViewing(() => { if (acct.pending) { acct.pending.show = true; paintSignin(); } }); } catch (_) {}
   refreshAcct().then(paintSignin);
   // Signing out on lareon.org (or ending this session elsewhere) must show here too, so ask whether the session is still good.
