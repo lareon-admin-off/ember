@@ -457,18 +457,37 @@ function secState(t) {
   if (t.certPending) return { l: 'chk', title: 'Checking this site…', why: 'Ember is still checking this site.' };
   if (c && c.validExpiry && c.validExpiry * 1000 - Date.now() < 14 * 864e5) return { l: 'mid', title: 'Be careful here', why: 'Your connection is private, but this site’s security proof runs out soon. It’s probably fine.' };
   // green: https, certificate verified, nothing wrong. Lareon sites get their own badge, but only after the same checks.
-  if (isL(t.url)) return { l: 'lareon', title: 'Lareon site', why: 'This is an official Lareon site and your connection is private.' };
+  if (isL(t.url)) return { l: 'lareon', short: 'Lareon', title: 'Official Lareon site', why: 'This is a real Lareon site, run by Lareon, and your connection is private. Ember checked its security certificate first.' };
   return { l: 'ok', title: 'Safe connection', why: 'This site is who it says it is, and your connection to it is private.' };
 }
 function secIcon(l) {
-  if (l === 'lareon') return '<svg width="16" height="16" viewBox="0 0 32 36" aria-hidden="true"><path d="M16 2 29 7v9c0 8.5-5.3 14.6-13 18C8.3 30.6 3 24.5 3 16V7z" fill="url(#ltG)"/><path d="M16 9.5l1.9 4.3 4.6.4-3.5 3 1.1 4.5L16 19.1l-4.1 2.6 1.1-4.5-3.5-3 4.6-.4z" fill="#fff"/></svg>';
+  if (l === 'lareon') return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.6" fill="currentColor"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/><path d="M9.2 15.6l1.9 1.9 3.8-3.9" stroke="#2a0f22" stroke-width="2"/></svg>';
   const sh = l === 'mid' ? '<path d="M8 11V8a4 4 0 0 1 7.6-1.7"/>' : '<path d="M8 11V8a4 4 0 0 1 8 0v3"/>';
   return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5" fill="currentColor" fill-opacity=".18"/>' + sh + (l === 'bad' ? '<path d="M4 4l16 16"/>' : '') + '</svg>';
 }
+// On a real Lareon site the address shows just the site name, with lareon.org in bold, so nothing distracts from it.
+// The full address comes back the moment you click into the bar.
+function larBar(on) {
+  const top = $('#top'), bar = $('#bar'); if (!top || !bar) return;
+  let o = $('#barlar'); if (!o) { o = document.createElement('div'); o.id = 'barlar'; o.setAttribute('aria-hidden', 'true'); top.appendChild(o); }
+  let host = ''; try { host = new URL(cur().url).hostname.replace(/^www\./, ''); } catch (_) {}
+  on = on && !!host && document.activeElement !== bar;
+  top.classList.toggle('lar-clean', on);
+  if (!on) { o.style.display = 'none'; return; }
+  const sub = host === 'lareon.org' ? '' : host.slice(0, -'lareon.org'.length);
+  o.innerHTML = (sub ? '<span>' + esc(sub) + '</span>' : '') + '<b>lareon.org</b>';
+  const r = bar.getBoundingClientRect(), tr = top.getBoundingClientRect();
+  o.style.cssText = 'display:flex;left:' + (r.left - tr.left) + 'px;top:' + (r.top - tr.top) + 'px;width:' + r.width + 'px;height:' + r.height + 'px';
+}
+addEventListener('resize', () => updateSec());
+$('#bar').addEventListener('focus', () => larBar(false));
+$('#bar').addEventListener('blur', () => setTimeout(updateSec, 0));
+try { new ResizeObserver(() => { if ($('#top').classList.contains('lar-clean')) updateSec(); }).observe($('#bar')); } catch (_) {}
 function updateSec() {
   const b = $('#sec'); if (!b) return;
   const st = secState(cur());
-  const lt = $('#ltrust'); if (lt) lt.style.display = (st && st.l === 'lareon') ? 'flex' : 'none';
+  const lt = $('#ltrust'); if (lt) lt.style.display = 'none'; // the pink lock says it now, in one place
+  larBar(st && st.l === 'lareon');
   if (!st) { b.style.display = 'none'; return; }
   b.style.display = 'flex'; b.className = 'sec ' + st.l + (st.short ? ' lbl' : ''); b.innerHTML = secIcon(st.l) + (st.short ? '<span class="sec-l">' + esc(st.short) + '</span>' : ''); b.title = st.title + ' — click for details'; b.setAttribute('aria-label', st.title + '. Site security details');
 }

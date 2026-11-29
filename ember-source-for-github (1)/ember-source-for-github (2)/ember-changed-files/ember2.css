@@ -451,3 +451,13 @@ body.dock-hidden #stage,#side[hidden]+#main #stage{margin-left:8px}
 .s2 .card2 input:focus,.s2 .card2 textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
 .s2 .card2 input::placeholder,.s2 .card2 textarea::placeholder{color:var(--muted)}
 .s2 .card2 #acCode{font:600 20px/1 var(--mono,ui-monospace);letter-spacing:6px;text-align:center;height:46px}
+
+/* Lareon sites: one pink lock that says "Lareon", and a clean address (just the site name) */
+#top #sec.lareon{color:#ff5fb4!important;background:rgba(255,79,163,.15)!important;border-color:rgba(255,95,180,.55)!important;box-shadow:0 0 0 3px rgba(255,79,163,.08),0 0 18px -6px rgba(255,79,163,.7)}
+#top #sec.lareon .sec-l{color:#ff8cc8;font-weight:700}
+.sp-head.lareon{color:#ff5fb4!important}
+#ltrust{display:none!important}
+#top.lar-clean #bar{color:transparent;caret-color:transparent;border-color:rgba(255,95,180,.28)}
+#top.lar-clean #bar::selection{background:transparent}
+#barlar{position:absolute;display:none;align-items:center;padding:0 15px;pointer-events:none;font:13.5px var(--sans);color:var(--muted);white-space:nowrap;overflow:hidden;box-sizing:border-box;-webkit-app-region:no-drag}
+#barlar b{color:var(--text);font-weight:600}
