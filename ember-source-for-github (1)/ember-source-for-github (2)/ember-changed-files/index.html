@@ -457,11 +457,11 @@ function secState(t) {
   if (t.certPending) return { l: 'chk', title: 'Checking this site…', why: 'Ember is still checking this site.' };
   if (c && c.validExpiry && c.validExpiry * 1000 - Date.now() < 14 * 864e5) return { l: 'mid', title: 'Be careful here', why: 'Your connection is private, but this site’s security proof runs out soon. It’s probably fine.' };
   // green: https, certificate verified, nothing wrong. Lareon sites get their own badge, but only after the same checks.
-  if (isL(t.url)) return { l: 'lareon', short: 'Lareon', title: 'Official Lareon site', why: 'This is a real Lareon site, run by Lareon, and your connection is private. Ember checked its security certificate first.' };
+  if (isL(t.url)) return { l: 'lareon', title: 'Official Lareon site', why: 'This is a real Lareon site, run by Lareon, and your connection is private. Ember checked its security certificate first.' };
   return { l: 'ok', title: 'Safe connection', why: 'This site is who it says it is, and your connection to it is private.' };
 }
 function secIcon(l) {
-  if (l === 'lareon') return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.6" fill="currentColor"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/><path d="M9.2 15.6l1.9 1.9 3.8-3.9" stroke="#2a0f22" stroke-width="2"/></svg>';
+  if (l === 'lareon') return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.6" fill="currentColor"/><path d="M8 10.5V7.8a4 4 0 0 1 8 0v2.7"/></svg>';
   const sh = l === 'mid' ? '<path d="M8 11V8a4 4 0 0 1 7.6-1.7"/>' : '<path d="M8 11V8a4 4 0 0 1 8 0v3"/>';
   return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5" fill="currentColor" fill-opacity=".18"/>' + sh + (l === 'bad' ? '<path d="M4 4l16 16"/>' : '') + '</svg>';
 }
